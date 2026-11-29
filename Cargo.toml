@@ -90,6 +90,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 proptest = "1"
+anyhow = "1"
 
 # `cfg(kani)` is defined by the Kani verifier (see src/kani_proofs.rs);
 # declare it here so rustc's check-cfg lint accepts it in normal builds too.
