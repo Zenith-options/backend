@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload corpus (for future runs to start from)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-${{ matrix.target }}-pr-${{ github.run_id }}
           path: fuzz/corpus/${{ matrix.target }}/
@@ -78,7 +78,7 @@ jobs:
 
       - name: Upload crash artefacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: crash-${{ matrix.target }}-${{ github.run_id }}
           path: fuzz/artifacts/${{ matrix.target }}/
@@ -148,7 +148,7 @@ jobs:
 
       - name: Upload corpus snapshot (kept for next nightly)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corpus-${{ matrix.target }}-nightly-latest
           path: fuzz/corpus/${{ matrix.target }}/
@@ -156,7 +156,7 @@ jobs:
 
       - name: Upload crash artefacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: crash-nightly-${{ matrix.target }}-${{ github.run_id }}
           path: fuzz/artifacts/${{ matrix.target }}/
