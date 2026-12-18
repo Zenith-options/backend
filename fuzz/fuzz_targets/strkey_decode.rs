@@ -17,7 +17,17 @@ fuzz_target!(|data: &[u8]| {
         let _ = decode_stellar_public_key(s);
     }
 
-    // 2. If we have exactly 32 bytes, test the full encode → decode round-trip.
+    // 2. Raw 32-byte inputs are not valid StrKeys and must be rejected.
+    if data.len() == 32 {
+        if let Ok(s) = std::str::from_utf8(data) {
+            assert!(
+                decode_stellar_public_key(s).is_err(),
+                "raw 32-byte input must not decode as a StrKey: {s:?}"
+            );
+        }
+    }
+
+    // 3. If we have exactly 32 bytes, test the full encode → decode round-trip.
     if data.len() == 32 {
         let arr: [u8; 32] = data.try_into().unwrap();
         let encoded = encode_stellar_public_key(&arr);
