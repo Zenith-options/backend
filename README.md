@@ -324,3 +324,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-421 -->
 - #421: Database migration runner exits without saying which migration failed
+
+<!-- handsoff-issue-532 -->
+- #532: Statement download link is a bare icon with no accessible name
