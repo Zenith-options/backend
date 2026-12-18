@@ -1,3 +1,10 @@
+# deny_toml_example.toml - TEMPLATE ONLY
+#
+# This file is NOT read by CI. cargo-deny reads `deny.toml` by default, and
+# `deny.toml` at the repository root is the single authoritative configuration.
+# Use this file only as a reference/template when proposing changes to
+# `deny.toml`; copy any relevant edits into `deny.toml`.
+#
 # deny.toml - Issue #364
 # License allowlist fix - ensures all current dependencies are allowed
 
