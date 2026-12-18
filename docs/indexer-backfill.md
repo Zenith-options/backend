@@ -63,6 +63,18 @@ projection always moves forward. It pages through the events of a range
 the same projection step as the live indexer. A range that fails is reported
 in the result and the run continues: one bad range must not stop the repair.
 
+### Malformed blocks
+
+A block that cannot be parsed is a per-block failure, not a failure of the
+run. When the backfill encounters a malformed block it records the block
+height and the parse error, increments the skipped-block counter, and
+continues with the next block. The run summary reports the number of skipped
+blocks so the operator can decide whether to re-run.
+
+Only parse failures are skippable. A transport error (RPC unavailable, timeout)
+or a database error still aborts the run — those indicate the environment is
+broken and continuing would only produce more failures.
+
 ## Progress reporting
 
 A backfill can run for a long time, so `BackfillRunner::run` emits a periodic
@@ -130,4 +142,6 @@ the reason when it is not.
    reason. Watch the `backfill progress:` lines on stderr to confirm the run
    is advancing and to estimate how long it will take.
 5. Check `indexer_backfill_runs` for the outcome of every replay, and
-   `indexer_ledger_gaps` for the gaps that are still open.
+   `indexer_ledger_gaps` for the gaps that are still open. The run summary
+   includes the skipped-block count; a non-zero count means some blocks were
+   malformed and were recorded and skipped rather than aborting the run.

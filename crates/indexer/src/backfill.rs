@@ -18,17 +18,27 @@ use crate::types::{Block, BlockHeight};
 /// Default number of blocks written per batch when none is configured.
 pub const DEFAULT_BACKFILL_BATCH_SIZE: usize = 500;
 
+/// Summary of a completed backfill run.
+#[derive(Debug, Clone, Default)]
+pub struct BackfillSummary {
+    /// Height of the last block successfully written, if any.
+    pub last_written: Option<BlockHeight>,
+    /// Number of blocks skipped because they could not be parsed.
+    pub skipped: usize,
+}
+
 /// Streams blocks in `[from, to]` to the store in bounded batches.
 ///
-/// Returns the height of the last block successfully written. On error the
-/// caller can resume from the returned/known last written height without
-/// losing already-persisted blocks.
+/// Returns a summary of the run. On error the caller can resume from the
+/// returned/known last written height without losing already-persisted blocks.
+/// Per-block parse failures are recorded and skipped; transport and database
+/// errors still abort the run.
 pub async fn run_backfill(
     config: &IndexerConfig,
     store: Arc<dyn BlockStore>,
     from: BlockHeight,
     to: BlockHeight,
-) -> Result<Option<BlockHeight>> {
+) -> Result<BackfillSummary> {
     let batch_size = config.backfill_batch_size.max(1);
     info!(
         from = from.0,
@@ -38,13 +48,14 @@ pub async fn run_backfill(
     );
 
     let mut last_written: Option<BlockHeight> = None;
+    let mut skipped: usize = 0;
     let mut cursor = from;
 
     while cursor <= to {
         let batch_end = BlockHeight(cursor.0.saturating_add(batch_size as u64 - 1).min(to.0));
 
         // Fetch only this batch's blocks; nothing accumulates across iterations.
-        let blocks = fetch_range(cursor, batch_end)
+        let blocks = fetch_range(cursor, batch_end, &mut skipped)
             .await
             .with_context(|| format!("fetching blocks {}..={}", cursor.0, batch_end.0))?;
 
@@ -71,21 +82,37 @@ pub async fn run_backfill(
     }
 
     if let Some(last) = last_written {
-        info!(last = last.0, "backfill complete");
+        info!(last = last.0, skipped, "backfill complete");
     } else {
-        warn!("backfill produced no blocks");
+        warn!(skipped, "backfill produced no blocks");
     }
 
-    Ok(last_written)
+    Ok(BackfillSummary {
+        last_written,
+        skipped,
+    })
 }
 
 /// Fetches the blocks for an inclusive range. Kept separate so the batching
 /// loop stays free of source-specific details.
-async fn fetch_range(from: BlockHeight, to: BlockHeight) -> Result<Vec<Block>> {
+///
+/// Per-block parse failures are logged and skipped; transport errors abort.
+async fn fetch_range(
+    from: BlockHeight,
+    to: BlockHeight,
+    skipped: &mut usize,
+) -> Result<Vec<Block>> {
     let mut blocks = Vec::with_capacity((to.0.saturating_sub(from.0) + 1) as usize);
     let mut height = from;
     while height <= to {
-        blocks.push(fetch_block(height).await?);
+        match fetch_block(height).await {
+            Ok(block) => blocks.push(block),
+            Err(err) if is_parse_error(&err) => {
+                warn!(height = height.0, error = %err, "skipping malformed block");
+                *skipped += 1;
+            }
+            Err(err) => return Err(err),
+        }
         height = BlockHeight(height.0.saturating_add(1));
     }
     Ok(blocks)
@@ -96,4 +123,14 @@ async fn fetch_block(height: BlockHeight) -> Result<Block> {
     crate::source::fetch_block(height)
         .await
         .with_context(|| format!("fetching block {}", height.0))
+}
+
+/// Returns true when the error represents a per-block parse failure that can be
+/// skipped, as opposed to a transport or database error that must abort.
+fn is_parse_error(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<crate::source::ParseError>()
+            .is_some()
+    })
 }

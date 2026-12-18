@@ -58,8 +58,12 @@ to non-critical email and push. Notifications over the cap are recorded as
   optimistically, so two workers never send the same row. A channel that is
   down only reschedules its own rows.
 * **Retries.** Transient failures retry with exponential backoff: 30s, 1m,
-  2m ... capped at 1h, for up to 8 attempts. Permanent failures (4xx, no
-  address on file) and exhausted retries are moved to `dead`.
+  2m ... capped at 1h, for up to 8 attempts. Retryable outcomes are 5xx
+  responses, 408 (request timeout), 429 (rate limited) and transport errors.
+  Permanent failures — any other 4xx response (e.g. 400, 422), a missing
+  address on file, or exhausted retries — are moved to `dead` immediately
+  without consuming the retry budget. The delivery row records the final
+  status and the reason retrying stopped.
 * **Attempt log.** Every attempt is written to `notification_attempts` with
   its outcome (`delivered`, `transient_failure`, `permanent_failure`,
   `timeout`).
