@@ -324,3 +324,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-421 -->
 - #421: Database migration runner exits without saying which migration failed
+
+<!-- handsoff-issue-456 -->
+- #456: Health and readiness endpoints return identical bodies, so a screen reader cannot tell them apart

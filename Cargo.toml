@@ -6,6 +6,9 @@ exclude = ["contracts/options", "contracts/oracle"]
 # Pin vulnerable crates to patched versions (RUSTSEC-2026-0459, RUSTSEC-2023-0071, RUSTSEC-2026-0384, RUSTSEC-2026-0592, RUSTSEC-2026-0486)
 tokio = { version = "1.54.1", features = ["full"] }
 rustix = "1.1.6"
+# RUSTSEC-2026-0459: libsqlite3-sys < 0.39.0 bundles a vulnerable SQLite.
+# rusqlite 0.41 pulls in libsqlite3-sys 0.39.x (SQLite 3.54.1).
+rusqlite = { version = "0.41", features = ["bundled"] }
 
 # When building fuzz targets in release mode (cargo fuzz run ...) we want
 # debug info so crash stack traces are symbolised.  This is a workspace-level
@@ -54,6 +57,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "postgres", "migrate", "macros", "time", "chrono", "uuid", "json", "rust_decimal", "sqlite-bundled"] }
+# Force the patched libsqlite3-sys (>= 0.39.0) into the dependency graph so
+# the bundled SQLite is 3.54.1 (RUSTSEC-2026-0459).
+rusqlite = { workspace = true }
 dotenvy = "0.15"
 toml = "0.8"
 httpdate = "1"

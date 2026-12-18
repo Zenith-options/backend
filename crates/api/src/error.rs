@@ -16,6 +16,15 @@ pub struct ErrorBody {
 pub struct ErrorDetail {
     pub code: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<FieldError>,
+}
+
+/// A single failing request field, keyed by its exact request field name.
+#[derive(Debug, Serialize)]
+pub struct FieldError {
+    pub field: String,
+    pub reason: String,
 }
 
 /// Application-level API error.
@@ -25,6 +34,8 @@ pub enum ApiError {
     MalformedRequest(String),
     /// Generic bad request.
     BadRequest(String),
+    /// Request validation failed for one or more fields.
+    Validation(Vec<FieldError>),
     /// Resource not found.
     NotFound(String),
     /// Internal server error.
@@ -36,17 +47,35 @@ impl ApiError {
         match self {
             ApiError::MalformedRequest(_) => (StatusCode::BAD_REQUEST, "MALFORMED_REQUEST"),
             ApiError::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
+            ApiError::Validation(_) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
             ApiError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
             ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
         }
     }
 
-    fn message(&self) -> &str {
+    fn message(&self) -> String {
         match self {
             ApiError::MalformedRequest(m)
             | ApiError::BadRequest(m)
             | ApiError::NotFound(m)
-            | ApiError::Internal(m) => m,
+            | ApiError::Internal(m) => m.clone(),
+            ApiError::Validation(fields) => {
+                let names: Vec<&str> = fields.iter().map(|f| f.field.as_str()).collect();
+                format!("Validation failed for fields: {}", names.join(", "))
+            }
+        }
+    }
+
+    fn fields(&self) -> Vec<FieldError> {
+        match self {
+            ApiError::Validation(fields) => fields
+                .iter()
+                .map(|f| FieldError {
+                    field: f.field.clone(),
+                    reason: f.reason.clone(),
+                })
+                .collect(),
+            _ => Vec::new(),
         }
     }
 }
@@ -57,7 +86,8 @@ impl IntoResponse for ApiError {
         let body = ErrorBody {
             error: ErrorDetail {
                 code: code.to_string(),
-                message: self.message().to_string(),
+                message: self.message(),
+                fields: self.fields(),
             },
         };
         (status, Json(body)).into_response()

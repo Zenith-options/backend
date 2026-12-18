@@ -44,3 +44,25 @@ Do not hand-edit the generated sections of this file; edit `error-codes.json` an
 | `RPC_UNAVAILABLE` | 503 | The Soroban RPC endpoint could not complete the request. |
 | `ORACLE_FETCH_FAILED` | 503 | Every configured oracle provider failed to return a price; the error lists each provider and its underlying failure reason. |
 | `UNKNOWN` | 500 | An unrecognized contract, host, or RPC failure occurred. |
+
+## Validation error details
+
+When a request fails validation, the API returns the existing error envelope with code `INVALID_REQUEST` (HTTP 400). The envelope is extended with a `fields` array that lists **every** failing field rather than only the first, so assistive tooling can map each error back to its input in a single pass:
+
+```json
+{
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "Request validation failed.",
+    "fields": [
+      { "field": "amount", "reason": "must be a positive integer" },
+      { "field": "maturityDate", "reason": "must be in the future" },
+      { "field": "collateral", "reason": "is required" }
+    ]
+  }
+}
+```
+
+- `field` matches the request field name exactly (including casing) so clients can associate each entry with the corresponding input.
+- `reason` is a human-readable description of why that field failed.
+- Requests with a single invalid field return the same envelope with a one-element `fields` array.
