@@ -324,3 +324,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-421 -->
 - #421: Database migration runner exits without saying which migration failed
+
+<!-- handsoff-issue-453 -->
+- #453: CLI settlement status relies on colour alone, so colour-blind and monochrome-terminal users cannot read it
