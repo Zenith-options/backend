@@ -24,3 +24,12 @@ scan finds zero eligible bounties, so operators can distinguish a quiet
 market from a stalled worker. Per-bounty details are logged at debug level
 only and are never emitted at info level. Scan logging does not affect payout
 or accrual logic.
+
+## Per-bounty failure isolation
+
+A failure on a single bounty (for example, a row that fails to deserialize or
+a payout that errors) does not stop the pass. The worker logs the bounty id
+and the error, leaves the bounty in a retryable state rather than marking it
+paid, and continues to the next eligible bounty. The pass returns an error
+only when every bounty attempted in that pass failed, so the scheduler can
+observe a fully failed pass.
