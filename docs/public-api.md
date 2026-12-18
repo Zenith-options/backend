@@ -28,3 +28,13 @@ The fields intended for display, per endpoint, are:
 - `GET /api/v1/public/tvl` — `date`, `tvl_usd`
 
 Every field listed above carries `x-display: true` in the OpenAPI spec. This section does not change any response shape; it only documents which existing fields are meant for display.
+
+## Health endpoint
+
+`GET /health` reports database reachability and connection pool saturation. The response keeps the existing `status` field (`healthy` or `unhealthy`) for backward compatibility and adds pool statistics as new fields:
+
+- `pool_size` — current number of connections in the pool
+- `pool_idle` — number of idle connections
+- `pool_waiters` — number of requests waiting for a connection
+
+When `pool_waiters` exceeds the configured waiter threshold, `status` is reported as `degraded` so operators can distinguish a saturated pool from a healthy one. Clients that only read `status` continue to work; `degraded` is a new value that should be treated as not fully healthy.

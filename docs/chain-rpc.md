@@ -13,4 +13,12 @@ The retry count, backoff, and retried error classes below are the values the RPC
 - **Retried errors:** only transient transport/availability failures on idempotent reads are retried (e.g. timeouts, connection failures, and rate-limit/5xx-style responses). Non-idempotent calls such as `sendTransaction` are never retried.
 - **Terminal errors:** validation/decoding errors and other non-transient failures are not retried and are returned immediately.
 
+## Retry observability
+
+Each retry attempt is observable so operators can detect a flapping node before settlement stalls:
+
+- **Per-attempt warning:** every retry emits a `tracing::warn!` including the RPC method name, the attempt number, and the error that triggered the retry.
+- **Retry counter:** a counter metric labelled by method is incremented on each retry attempt.
+- **Final failure:** when the attempt budget is exhausted, the final failure is logged at `error` level including the total attempt count.
+
 > Note: if the client's match arms retry an error class that earlier documentation described as terminal, that class is retried in practice — the code's match arms are authoritative. Confirm the exact retry count and backoff constants against the client source before tuning timeouts.
