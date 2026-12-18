@@ -44,6 +44,28 @@ use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criteri
 
 use option_pricing::{black_scholes, implied_vol, OptionType};
 
+/// Validate Black-Scholes inputs before any `ln`/`sqrt` call.
+///
+/// `sigma` must be finite and `>= 0.0`; `t` must be finite and `>= 0.0`.
+/// `t == 0.0` is a valid edge case that yields intrinsic value.
+fn validate_bs_inputs(sigma: f64, t: f64) -> Result<(), &'static str> {
+    if !sigma.is_finite() || sigma < 0.0 {
+        return Err("sigma must be finite and >= 0.0");
+    }
+    if !t.is_finite() || t < 0.0 {
+        return Err("t must be finite and >= 0.0");
+    }
+    Ok(())
+}
+
+/// Intrinsic value of an option at expiry (`t == 0`).
+fn intrinsic_value(option_type: OptionType, spot: f64, strike: f64) -> f64 {
+    match option_type {
+        OptionType::Call => (spot - strike).max(0.0),
+        OptionType::Put => (strike - spot).max(0.0),
+    }
+}
+
 /// One representative point on the (moneyness, expiry, vol) grid.
 struct Case {
     label: &'static str,
@@ -96,14 +118,27 @@ fn bench_implied_vol(c: &mut Criterion) {
     for case in &cases {
         // Setup: build the input vector once, outside the timed closure, so the
         // measured section reflects solver cost only (no per-iteration alloc).
-        let price = black_scholes(
-            case.option_type,
-            case.spot,
-            case.strike,
-            case.rate,
-            case.dividend,
-            case.expiry,
-            case.vol,
+        let price = match validate_bs_inputs(case.vol, case.expiry) {
+            Ok(()) if case.expiry == 0.0 => {
+                intrinsic_value(case.option_type, case.spot, case.strike)
+            }
+            Ok(()) => black_scholes(
+                case.option_type,
+                case.spot,
+                case.strike,
+                case.rate,
+                case.dividend,
+                case.expiry,
+                case.vol,
+            ),
+            Err(e) => panic!("invalid Black-Scholes input for {}: {}", case.label, e),
+        };
+
+        assert!(
+            price.is_finite(),
+            "Black-Scholes price for {} must be finite, got {}",
+            case.label,
+            price
         );
 
         let inputs = [
