@@ -17,6 +17,16 @@ the info dictionary and a language tag (`en`) in the document catalog, so
 assistive technology announces the statement by name and language rather than
 by filename.
 
+## Content negotiation
+
+The endpoint honours the request `Accept` header. When the client sends
+`Accept: text/plain` or `Accept: text/csv`, the same statement data is returned
+as plain text with `Content-Type: text/plain; charset=utf-8`. The text rendering
+contains the same figures as the PDF in a linear reading order and does not
+rely on column alignment, so it is usable with screen readers. When no `Accept`
+header is sent, or an unsupported media type is requested, the endpoint keeps
+its default `application/pdf` response.
+
 When statement generation fails, the endpoint responds with the standard API
 error envelope instead of an empty body. The response carries the
 machine-readable code `STATEMENT_GENERATION_FAILED` (see
