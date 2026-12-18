@@ -4,8 +4,10 @@
 renders the authenticated wallet's settlement activity in stable
 `(occurred_at, id)` order. Supply `record_id` to render a single activity
 record as a trade confirmation. The endpoint rejects ranges longer than 366
-days and periods containing more than 50 records. Empty periods produce a
-header-only CSV or a PDF that says there was no activity.
+days and periods containing more than 50 records. Periods with no settlement
+activity respond with `404` and the standard API error envelope carrying the
+machine-readable code `STATEMENT_EMPTY_PERIOD` (see `docs/error-codes.json`),
+so clients can show an explanation instead of an empty document.
 
 Statements are rendered from `settlement_activity`, which stores exercises,
 assignments, transfers, cash movements, and fees with their chain transaction

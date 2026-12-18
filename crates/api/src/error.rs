@@ -27,6 +27,8 @@ pub enum ApiError {
     BadRequest(String),
     /// Resource not found.
     NotFound(String),
+    /// Statement period has no settlement activity.
+    StatementEmpty(String),
     /// Internal server error.
     Internal(String),
 }
@@ -37,6 +39,7 @@ impl ApiError {
             ApiError::MalformedRequest(_) => (StatusCode::BAD_REQUEST, "MALFORMED_REQUEST"),
             ApiError::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             ApiError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+            ApiError::StatementEmpty(_) => (StatusCode::NOT_FOUND, "STATEMENT_EMPTY"),
             ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
         }
     }
@@ -46,6 +49,7 @@ impl ApiError {
             ApiError::MalformedRequest(m)
             | ApiError::BadRequest(m)
             | ApiError::NotFound(m)
+            | ApiError::StatementEmpty(m)
             | ApiError::Internal(m) => m,
         }
     }
