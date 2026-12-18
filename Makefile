@@ -9,7 +9,16 @@
 # (default ./exports).
 EXPORT_DIR ?= exports
 
-.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy
+.PHONY: help duckdb-demo chain-local-up chain-local-down chain-local-deploy
+
+help:
+	@echo "Available targets:"
+	@echo "  help               Show this help message"
+	@echo "  duckdb-demo        Query analytics exports with DuckDB"
+	@echo "  chain-local-up     Start the local Soroban chain"
+	@echo "  chain-local-down   Stop the local Soroban chain"
+	@echo "  chain-local-deploy Deploy contracts to the local Soroban chain"
+	@echo "  compose-reset      Reset the local compose stack (wipes local volumes)"
 
 chain-local-up:
 	docker compose -f deploy/soroban-local.yml up -d --wait
