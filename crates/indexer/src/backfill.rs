@@ -18,6 +18,10 @@ use crate::types::{Block, BlockHeight};
 /// Default number of blocks written per batch when none is configured.
 pub const DEFAULT_BACKFILL_BATCH_SIZE: usize = 500;
 
+/// Upper bound on the batch size so a single RPC request cannot exceed the
+/// node's response limit.
+pub const MAX_BACKFILL_BATCH_SIZE: usize = 1000;
+
 /// Streams blocks in `[from, to]` to the store in bounded batches.
 ///
 /// Returns the height of the last block successfully written. On error the
@@ -29,7 +33,9 @@ pub async fn run_backfill(
     from: BlockHeight,
     to: BlockHeight,
 ) -> Result<Option<BlockHeight>> {
-    let batch_size = config.backfill_batch_size.max(1);
+    let batch_size = config
+        .backfill_batch_size
+        .clamp(1, MAX_BACKFILL_BATCH_SIZE);
     info!(
         from = from.0,
         to = to.0,
@@ -79,21 +85,13 @@ pub async fn run_backfill(
     Ok(last_written)
 }
 
-/// Fetches the blocks for an inclusive range. Kept separate so the batching
-/// loop stays free of source-specific details.
+/// Fetches the blocks for an inclusive range in a single batched request.
+/// Kept separate so the batching loop stays free of source-specific details.
 async fn fetch_range(from: BlockHeight, to: BlockHeight) -> Result<Vec<Block>> {
-    let mut blocks = Vec::with_capacity((to.0.saturating_sub(from.0) + 1) as usize);
-    let mut height = from;
-    while height <= to {
-        blocks.push(fetch_block(height).await?);
-        height = BlockHeight(height.0.saturating_add(1));
-    }
-    Ok(blocks)
-}
-
-/// Fetches a single block from the upstream source.
-async fn fetch_block(height: BlockHeight) -> Result<Block> {
-    crate::source::fetch_block(height)
+    let mut blocks = crate::source::fetch_blocks(from, to)
         .await
-        .with_context(|| format!("fetching block {}", height.0))
+        .with_context(|| format!("fetching blocks {}..={}", from.0, to.0))?;
+    // Ensure ascending order regardless of how the source returns the batch.
+    blocks.sort_by_key(|b| b.height.0);
+    Ok(blocks)
 }
