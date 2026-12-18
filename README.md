@@ -327,3 +327,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-453 -->
 - #453: CLI settlement status relies on colour alone, so colour-blind and monochrome-terminal users cannot read it
+
+<!-- handsoff-issue-454 -->
+- #454: Pagination links in list responses carry no rel attributes
