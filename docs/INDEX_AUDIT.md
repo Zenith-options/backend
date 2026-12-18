@@ -57,3 +57,11 @@ To re-run the audit manually:
 ```bash
 ZENITH_PERF_FULL=1 cargo test --test query_plan_test -- --nocapture
 ```
+
+## Documentation index
+
+Relative links below resolve from this file's location (`docs/`).
+
+### Runbooks
+
+- [Restore](runbooks/restore.md)

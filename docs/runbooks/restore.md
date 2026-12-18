@@ -1,5 +1,7 @@
 # Restore runbook
 
+> Last verified against release v0.5.17.
+
 How to restore the Zenith database from the Litestream replica, and how to
 verify the restore is good. For the full disaster-recovery picture — the
 inventory of durable state, snapshot backups, indexer catch-up and sequence
