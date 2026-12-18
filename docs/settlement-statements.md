@@ -12,6 +12,11 @@ assignments, transfers, cash movements, and fees with their chain transaction
 hashes. The schema and both renderers avoid request-time timestamps, so the
 same stored rows and query produce byte-identical output.
 
+Generated PDFs carry a document title (the account and statement period) in
+the info dictionary and a language tag (`en`) in the document catalog, so
+assistive technology announces the statement by name and language rather than
+by filename.
+
 When statement generation fails, the endpoint responds with the standard API
 error envelope instead of an empty body. The response carries the
 machine-readable code `STATEMENT_GENERATION_FAILED` (see
