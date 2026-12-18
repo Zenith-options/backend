@@ -324,3 +324,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-421 -->
 - #421: Database migration runner exits without saying which migration failed
+
+<!-- handsoff-issue-520 -->
+- #520: OpenAPI spec omits the `limit`/`cursor` query parameters that list endpoints actually accept

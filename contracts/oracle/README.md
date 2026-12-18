@@ -19,6 +19,35 @@ single publisher key and five-minute policy are explicit trust assumptions,
 not a claim that an oracle is safe to use with real funds. Review
 [`../../docs/threat-model.md`](../../docs/threat-model.md) before deployment.
 
+## Public API
+
+All items below are exported from `src/lib.rs`.
+
+### Types
+
+- `Fixing` — stored settlement fixing for a `(underlying, expiry)` key.
+  - `underlying: Symbol` — short uppercase underlying symbol.
+  - `expiry: u64` — expiry timestamp (seconds).
+  - `price: i128` — positive settlement price.
+  - `published_at: u64` — publication timestamp (seconds).
+
+### Functions
+
+- `initialize(env, admin, publisher)` — sets the admin and Ed25519 publisher
+  key. Errors if already initialized or if the admin/publisher is invalid.
+- `publish_fixing(env, underlying, expiry, price, signature)` — verifies the
+  publisher signature and stores an immutable `Fixing`. Errors if the caller
+  is not the publisher, the price is not positive, the symbol is invalid, the
+  current time is outside `[expiry, expiry + 5 minutes]`, the signature is
+  invalid, or a fixing already exists for the key. Returns the stored
+  `Fixing`.
+- `get_fixing(env, underlying, expiry) -> Option<Fixing>` — returns the stored
+  fixing for the key, or `None` if none exists. Extends the entry TTL on read.
+- `rotate_publisher(env, new_publisher)` — admin-only; replaces the publisher
+  key. Errors if the caller is not the admin or the new key is invalid.
+- `transfer_admin(env, new_admin)` — admin-only; transfers admin authority.
+  Errors if the caller is not the admin or the new admin is invalid.
+
 ## Build and test
 
 ```bash
