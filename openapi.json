@@ -4,7 +4,54 @@
     "title": "Public API",
     "version": "1.0.0"
   },
-  "paths": {},
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness probe",
+        "description": "Reports that the process is up. Does not query the database.",
+        "responses": {
+          "200": {
+            "description": "Process is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Readiness probe",
+        "description": "Reports readiness of each dependency, including database pool reachability.",
+        "responses": {
+          "200": {
+            "description": "All dependencies are reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more dependencies are unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components": {
     "schemas": {
       "Error": {
@@ -23,6 +70,52 @@
           "status": {
             "type": "integer",
             "description": "HTTP status code"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok"
+          }
+        }
+      },
+      "ReadyResponse": {
+        "type": "object",
+        "required": ["status", "checks"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Overall readiness status",
+            "enum": ["ok", "degraded"],
+            "example": "ok"
+          },
+          "checks": {
+            "type": "object",
+            "description": "Per-dependency check results",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": ["ok", "error"],
+                  "example": "ok"
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Error detail when the check fails"
+                }
+              }
+            },
+            "example": {
+              "database": {
+                "status": "ok"
+              }
+            }
           }
         }
       }
