@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,11 @@ if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
 
 const image = "openapitools/openapi-generator-cli:v7.15.0";
 const spec = "/local/openapi/openapi.yaml";
+const specPath = resolve(root, "openapi/openapi.yaml");
+if (!existsSync(specPath)) {
+  console.error(`OpenAPI input not found: ${specPath}`);
+  process.exit(1);
+}
 const runGenerator = (generator, output, properties) => {
   const result = spawnSync(
     "docker",

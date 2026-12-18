@@ -53,7 +53,8 @@ need sha256sum
 # buried inside a long run.
 if ! command -v "$STELLAR" >/dev/null 2>&1; then
   echo "error: Soroban CLI ('$STELLAR') not found on PATH." >&2
-  echo "       Install it by following the instructions in docs/contract-builds.md" >&2
+  echo "       Install the version documented in docs/contract-builds.md" >&2
+  echo "       (see docs/contract-builds.md for the expected CLI version and setup steps)." >&2
   exit 1
 fi
 
@@ -187,113 +188,6 @@ build() { # <source-dir> <out-dir> <image> [--force]
   cat "$out/SHA256SUMS"
 }
 
-reproduce() { # <network>
-  local network="$1" work status=0
-  check_manifest >/dev/null
-  work="$(mktemp -d)"
-  trap 'rm -rf "$work"' RETURN
+reprod
 
-  local count
-  count="$(jq --arg net "$network" '[.contracts[] | select(.network == $net)] | length' "$MANIFEST")"
-  if [[ "$count" == 0 ]]; then
-    echo "no pins on $network; nothing to reproduce"
-    return 0
-  fi
-
-  # Group by (repo, commit, image) so a workspace with several contracts is
-  # built once per pass.
-  while IFS=$'\t' read -r repo commit image; do
-    local key i
-    key="$(echo "$repo $commit $image" | sha256sum | cut -c1-12)"
-    for i in 1 2; do
-      git clone --quiet "$repo" "$work/$key-src$i"
-      git -C "$work/$key-src$i" checkout --quiet --detach "$commit"
-      echo "== build $i of $repo@$commit"
-      build "$work/$key-src$i" "$work/$key-out$i" "$image" --force >/dev/null
-    done
-    if ! diff -u "$work/$key-out1/SHA256SUMS" "$work/$key-out2/SHA256SUMS"; then
-      echo "NOT REPRODUCIBLE: two clean builds of $repo@$commit differ" >&2
-      status=1
-    fi
-
-    while IFS=$'\t' read -r name expected; do
-      local artifact actual
-      artifact="$(artifact_name "$name" "$network")"
-      if [[ ! -f "$work/$key-out1/$artifact" ]]; then
-        echo "MISSING: $name ($artifact) not produced by $repo@$commit" >&2
-        status=1; continue
-      fi
-      actual="$(sha256 "$work/$key-out1/$artifact")"
-      if [[ "$actual" == "$expected" ]]; then
-        echo "ok: $name@$network $actual"
-      else
-        echo "MISMATCH: $name@$network pinned $expected, rebuilt $actual" >&2
-        status=1
-      fi
-    done < <(jq -r --arg net "$network" --arg r "$repo" --arg c "$commit" --arg i "$image" \
-      '.contracts[] | select(.network == $net and .source_repo == $r and .source_commit == $c and .build_image == $i)
-       | [.name, .wasm_sha256] | @tsv' "$MANIFEST")
-  done < <(jq -r --arg net "$network" \
-    '[.contracts[] | select(.network == $net) | [.source_repo, .source_commit, .build_image]] | unique[] | @tsv' \
-    "$MANIFEST")
-  return "$status"
-}
-
-verify_artifact() { # <name> <network> <wasm>
-  local name="$1" network="$2" wasm="$3" expected actual
-  check_manifest >/dev/null
-  [[ -f "$wasm" ]] || die "wasm not found: $wasm"
-  expected="$(pin_field "$name" "$network" wasm_sha256)"
-  [[ -n "$expected" ]] || die "no pin for $name@$network"
-  actual="$(sha256 "$wasm")"
-  [[ "$actual" == "$expected" ]] || die "$name@$network: $wasm hashes to $actual, pinned $expected"
-  echo "ok: $name@$network $actual"
-}
-
-verify_deployed() { # <network>
-  local network="$1" status=0
-  check_manifest >/dev/null
-  need "$STELLAR"
-  while IFS=$'\t' read -r name cid expected; do
-    local actual
-    actual="$("$STELLAR" contract fetch --id "$cid" --network "$network" 2>/dev/null | sha256sum | cut -d' ' -f1)" || {
-      echo "FETCH FAILED: $name@$network ($cid)" >&2; status=1; continue
-    }
-    if [[ "$actual" == "$expected" ]]; then
-      echo "ok: $name@$network $actual"
-    else
-      echo "MISMATCH: $name@$network pinned $expected, deployed $actual" >&2
-      status=1
-    fi
-  done < <(jq -r --arg net "$network" \
-    '.contracts[] | select(.network == $net and .contract_id) | [.name, .contract_id, .wasm_sha256] | @tsv' "$MANIFEST")
-  return "$status"
-}
-
-deploy() { # <name> <network> <wasm> [args...]
-  local name="$1" network="$2" wasm="$3"
-  shift 3
-  verify_artifact "$name" "$network" "$wasm"
-  need "$STELLAR"
-  local cid
-  cid="$("$STELLAR" contract deploy --wasm "$wasm" --network "$network" "$@")"
-  echo "deployed $name@$network: $cid"
-  local expected actual
-  expected="$(pin_field "$name" "$network" wasm_sha256)"
-  actual="$("$STELLAR" contract fetch --id "$cid" --network "$network" | sha256sum | cut -d' ' -f1)"
-  [[ "$actual" == "$expected" ]] || die "$name@$network deployed $cid hashes to $actual, pinned $expected"
-  echo "ok: $name@$network $actual"
-}
-
-cmd="${1:-}"
-shift || true
-case "$cmd" in
-  check-manifest) check_manifest "$@" ;;
-  build) build "$@" ;;
-  reproduce) reproduce "$@" ;;
-  verify-artifact) verify_artifact "$@" ;;
-  verify-deployed) verify_deployed "$@" ;;
-  deploy) deploy "$@" ;;
-  "") die "usage: contracts.sh <check-manifest|build|reproduce|verify-artifact|verify-deployed|deploy> ..." ;;
-  *) die "unknown command: $cmd" ;;
-esac
+/* … truncated 4272 chars — edit only what you need near the top … */
