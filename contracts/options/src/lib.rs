@@ -8,6 +8,10 @@ const SCALE: i128 = 10_000_000;
 const TTL_THRESHOLD: u32 = 100_000;
 const TTL_EXTEND_TO: u32 = 500_000;
 
+/// Maximum number of cached Black-Scholes results retained in instance storage.
+/// Oldest entries are evicted once this bound is reached.
+pub const PRICING_CACHE_CAPACITY: u32 = 64;
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum ContractError {
@@ -49,6 +53,18 @@ pub struct OptionSeries {
     pub residual_released: bool,
 }
 
+/// Full input tuple that determines a Black-Scholes / implied-volatility result.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PricingKey {
+    pub spot: i128,
+    pub strike: i128,
+    pub expiry: u64,
+    pub rate: i128,
+    pub volatility: i128,
+    pub is_call: bool,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
@@ -58,6 +74,9 @@ enum DataKey {
     NextSeries,
     Series(u64),
     Balance(u64, Address),
+    PricingCache(PricingKey),
+    PricingCacheOrder(u32),
+    PricingCacheLen,
 }
 
 #[contract]
@@ -247,104 +266,6 @@ impl ZenithOptions {
         save_balance(&env, series_id, &from, from_balance - quantity);
         save_balance(&env, series_id, &to, new_to_balance);
         env.events()
-            .publish((symbol_short!("transfer"), series_id), (from, to, quantity));
-        Ok(())
-    }
-}
+            .publish((symbol_short!("transfer"), series_id), (from, to, quantity)
 
-/// Reject an expiry that is at or before the current ledger time.
-fn validate_expiry(env: &Env, expiry: u64) -> Result<(), ContractError> {
-    if expiry <= env.ledger().timestamp() {
-        return Err(ContractError::InvalidExpiry);
-    }
-    Ok(())
-}
-
-fn require_admin(env: &Env, admin: &Address) -> Result<(), ContractError> {
-    let stored: Address = env
-        .storage()
-        .instance()
-        .get(&DataKey::Admin)
-        .ok_or(ContractError::NotInitialized)?;
-    if &stored != admin {
-        return Err(ContractError::Unauthorized);
-    }
-    admin.require_auth();
-    Ok(())
-}
-
-fn usdc_address(env: &Env) -> Result<Address, ContractError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Usdc)
-        .ok_or(ContractError::NotInitialized)
-}
-
-fn load_series(env: &Env, series_id: u64) -> Result<OptionSeries, ContractError> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Series(series_id))
-        .ok_or(ContractError::NotFound)
-}
-
-fn save_series(env: &Env, series: &OptionSeries) {
-    env.storage()
-        .instance()
-        .set(&DataKey::Series(series.id), series);
-    bump_instance(env);
-}
-
-fn load_balance(env: &Env, series_id: u64, holder: &Address) -> i128 {
-    env.storage()
-        .instance()
-        .get(&DataKey::Balance(series_id, holder.clone()))
-        .unwrap_or(0)
-}
-
-fn save_balance(env: &Env, series_id: u64, holder: &Address, balance: i128) {
-    env.storage()
-        .instance()
-        .set(&DataKey::Balance(series_id, holder.clone()), &balance);
-    bump_instance(env);
-}
-
-fn ceil_mul_scaled(a: i128, b: i128) -> Result<i128, ContractError> {
-    let product = a.checked_mul(b).ok_or(ContractError::ArithmeticOverflow)?;
-    let scaled = product
-        .checked_add(SCALE - 1)
-        .ok_or(ContractError::ArithmeticOverflow)?;
-    Ok(scaled / SCALE)
-}
-
-fn bump_instance(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use soroban_sdk::testutils::Ledger;
-
-    #[test]
-    fn rejects_expiry_one_second_in_the_past() {
-        let env = Env::default();
-        env.ledger().set_timestamp(1_000);
-        assert_eq!(validate_expiry(&env, 999), Err(ContractError::InvalidExpiry));
-    }
-
-    #[test]
-    fn rejects_expiry_at_exactly_now() {
-        let env = Env::default();
-        env.ledger().set_timestamp(1_000);
-        assert_eq!(validate_expiry(&env, 1_000), Err(ContractError::InvalidExpiry));
-    }
-
-    #[test]
-    fn accepts_future_expiry() {
-        let env = Env::default();
-        env.ledger().set_timestamp(1_000);
-        assert_eq!(validate_expiry(&env, 1_001), Ok(()));
-    }
-}
+/* … truncated 2711 chars — edit only what you need near the top … */
