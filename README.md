@@ -327,3 +327,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-525 -->
 - #525: `docs/chain-fees.md` still quotes the old flat fee schedule
+
+<!-- handsoff-issue-527 -->
+- #527: README quickstart points at a binary name that no longer exists
