@@ -1,10 +1,23 @@
 use axum::{
-    http::StatusCode,
+    http::{HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Serialize;
 use serde_json::json;
+
+/// API version header name and value promised by `docs/api-versioning-policy.md`.
+pub const API_VERSION_HEADER: &str = "x-api-version";
+pub const API_VERSION: &str = "v1";
+
+/// Attach the API version header to a response.
+pub fn with_api_version(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        HeaderName::from_static(API_VERSION_HEADER),
+        HeaderValue::from_static(API_VERSION),
+    );
+    response
+}
 
 /// Structured error body returned for all error responses.
 #[derive(Debug, Serialize)]
@@ -60,7 +73,7 @@ impl IntoResponse for ApiError {
                 message: self.message().to_string(),
             },
         };
-        (status, Json(body)).into_response()
+        with_api_version((status, Json(body)).into_response())
     }
 }
 
@@ -92,5 +105,5 @@ pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response
             "message": message,
         }
     });
-    (status, Json(body)).into_response()
+    with_api_version((status, Json(body)).into_response())
 }
