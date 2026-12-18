@@ -1,10 +1,14 @@
 use axum::{
-    http::StatusCode,
+    http::{header::HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Serialize;
 use serde_json::json;
+
+/// API version header name and value promised by `docs/api-versioning-policy.md`.
+pub const API_VERSION_HEADER: &str = "x-api-version";
+pub const API_VERSION: &str = "v1";
 
 /// Structured error body returned for all error responses.
 #[derive(Debug, Serialize)]
@@ -27,6 +31,8 @@ pub enum ApiError {
     BadRequest(String),
     /// Resource not found.
     NotFound(String),
+    /// Statement period has no settlement activity.
+    StatementEmpty(String),
     /// Internal server error.
     Internal(String),
 }
@@ -37,6 +43,7 @@ impl ApiError {
             ApiError::MalformedRequest(_) => (StatusCode::BAD_REQUEST, "MALFORMED_REQUEST"),
             ApiError::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             ApiError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+            ApiError::StatementEmpty(_) => (StatusCode::NOT_FOUND, "STATEMENT_EMPTY"),
             ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
         }
     }
@@ -46,6 +53,7 @@ impl ApiError {
             ApiError::MalformedRequest(m)
             | ApiError::BadRequest(m)
             | ApiError::NotFound(m)
+            | ApiError::StatementEmpty(m)
             | ApiError::Internal(m) => m,
         }
     }
@@ -60,7 +68,12 @@ impl IntoResponse for ApiError {
                 message: self.message().to_string(),
             },
         };
-        (status, Json(body)).into_response()
+        let mut response = (status, Json(body)).into_response();
+        response.headers_mut().insert(
+            HeaderName::from_static(API_VERSION_HEADER),
+            HeaderValue::from_static(API_VERSION),
+        );
+        response
     }
 }
 
@@ -92,5 +105,10 @@ pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response
             "message": message,
         }
     });
-    (status, Json(body)).into_response()
+    let mut response = (status, Json(body)).into_response();
+    response.headers_mut().insert(
+        HeaderName::from_static(API_VERSION_HEADER),
+        HeaderValue::from_static(API_VERSION),
+    );
+    response
 }

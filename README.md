@@ -324,3 +324,9 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-421 -->
 - #421: Database migration runner exits without saying which migration failed
+
+<!-- handsoff-issue-532 -->
+- #532: Statement download link is a bare icon with no accessible name
+
+<!-- handsoff-issue-535 -->
+- #535: Statement download has no focus target after the response, so keyboard users lose their place
