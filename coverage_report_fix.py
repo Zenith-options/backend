@@ -65,4 +65,17 @@ def check_coverage_config(config_path="coverage-thresholds.json"):
     return 0
 
 if __name__ == "__main__":
-    sys.exit(check_coverage_config())
+    if len(sys.argv) < 2:
+        print("Usage: coverage_report_fix.py <coverage-thresholds.json>")
+        sys.exit(1)
+    config_path = sys.argv[1]
+    if not Path(config_path).is_file():
+        print(f"ERROR: Input file not found: {config_path}")
+        sys.exit(1)
+    try:
+        with open(config_path) as f:
+            f.read(1)
+    except OSError as e:
+        print(f"ERROR: Cannot read input file {config_path}: {e}")
+        sys.exit(1)
+    sys.exit(check_coverage_config(config_path))
