@@ -9,7 +9,15 @@
 # (default ./exports).
 EXPORT_DIR ?= exports
 
-.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy
+.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare help
+
+help:
+	@echo "Available targets:"
+	@echo "  chain-local-up      Start the local Soroban chain"
+	@echo "  chain-local-down    Stop the local Soroban chain"
+	@echo "  chain-local-deploy  Deploy contracts to the local chain"
+	@echo "  duckdb-demo         Query analytics exports with DuckDB"
+	@echo "  sqlx-prepare        Regenerate the .sqlx offline query cache (requires DATABASE_URL)"
 
 chain-local-up:
 	docker compose -f deploy/soroban-local.yml up -d --wait
@@ -19,6 +27,15 @@ chain-local-down:
 
 chain-local-deploy:
 	bash scripts/deploy-soroban.sh local deploy/local-contracts.json
+
+## Regenerate the committed .sqlx offline query cache from a live database.
+## Requires DATABASE_URL to be set in the environment.
+sqlx-prepare:
+	@if [ -z "$$DATABASE_URL" ]; then \
+		echo "error: DATABASE_URL is not set. Export DATABASE_URL to a live database before running 'make sqlx-prepare'." >&2; \
+		exit 1; \
+	fi
+	cargo sqlx prepare --workspace
 
 ## Query the analytics exports with DuckDB: row counts per dataset, a
 ## per-underlying settlement summary, and the top wallets by realized P&L
