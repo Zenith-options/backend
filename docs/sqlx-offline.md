@@ -28,6 +28,10 @@ DATABASE_URL=sqlite://zenith.db cargo sqlx prepare
 database and rewrites `.sqlx/`. Commit the changed `query-*.json` files
 alongside the code change.
 
+You can also run `make sqlx-prepare` (with `DATABASE_URL` exported in your
+shell), which wraps `cargo sqlx prepare --workspace` and fails fast with a
+clear message if `DATABASE_URL` is unset.
+
 CI runs `cargo sqlx prepare --check` against a freshly migrated database on
 every push/PR. It fails if `.sqlx/` is missing a query or if any metadata
 file differs from what the live database describes — i.e. exactly when you

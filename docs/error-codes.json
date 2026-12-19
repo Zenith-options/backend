@@ -17,6 +17,7 @@
   {"code":"SERIES_NOT_FOUND","http_status":404,"description":"The referenced series does not exist.","contract_code":3},
   {"code":"MISSING_TRUSTLINE","http_status":422,"description":"A required trustline is missing.","contract_code":4},
   {"code":"UNAUTHORIZED","http_status":403,"description":"The caller is not authorized for this action.","contract_code":5},
+  {"code":"CONTRACT_NOT_FOUND","http_status":404,"description":"The referenced contract does not exist or is not deployed.","contract_code":6},
   {"code":"BUDGET_EXCEEDED","http_status":422,"description":"The transaction would exceed the network CPU instruction budget."},
   {"code":"STORAGE_ARCHIVED","http_status":422,"description":"A storage entry required by the transaction has been archived."},
   {"code":"AUTH_FAILURE","http_status":403,"description":"Soroban authentication requirements were not satisfied."},

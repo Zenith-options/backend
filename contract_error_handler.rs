@@ -10,6 +10,19 @@ pub struct ContractErrorInfo {
     pub diagnostic_events: Vec<String>,
 }
 
+/// Map a known contract error code to a distinct, user-facing message.
+/// Unknown codes fall back to the generic message.
+pub fn message_for_error_code(error_code: u32) -> &'static str {
+    match error_code {
+        1 => "Contract invocation timed out",
+        2 => "Contract execution trapped in the VM",
+        3 => "Contract action was invalid",
+        400 => "Invalid contract arguments",
+        500 => "An error occurred",
+        _ => "An error occurred",
+    }
+}
+
 pub fn extract_contract_error(error: &soroban_sdk::Error) -> ContractErrorInfo {
     let (error_code, raw_message) = match error {
         soroban_sdk::Error::InvokeHostFunction(err) => {
@@ -27,11 +40,7 @@ pub fn extract_contract_error(error: &soroban_sdk::Error) -> ContractErrorInfo {
     };
 
     // Safe message - don't leak internal host function names
-    let safe_message = match error_code {
-        1..=3 => "Contract execution failed".to_string(),
-        400 => "Invalid contract arguments".to_string(),
-        _ => "An error occurred".to_string(),
-    };
+    let safe_message = message_for_error_code(error_code).to_string();
 
     ContractErrorInfo {
         error_code,
@@ -60,5 +69,27 @@ pub async fn invoke_contract_with_error_handling(
 
             Err(error_info)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_codes_map_to_distinct_messages() {
+        let codes = [1u32, 2, 3, 400, 500];
+        let mut messages = std::collections::HashSet::new();
+        for code in codes {
+            let msg = message_for_error_code(code);
+            assert!(!msg.is_empty());
+            messages.insert(msg);
+        }
+        assert_eq!(messages.len(), codes.len());
+    }
+
+    #[test]
+    fn unknown_code_uses_generic_fallback() {
+        assert_eq!(message_for_error_code(9999), "An error occurred");
     }
 }
