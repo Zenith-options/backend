@@ -4,6 +4,8 @@
 /sdk/**/node_modules/
 /sdk/**/dist/
 /sdk/rust/generated/Cargo.lock
+/crates/*/target/
+/crates/*/Cargo.lock
 .env
 .env.local
 .DS_Store

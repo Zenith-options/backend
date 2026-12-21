@@ -1,15 +1,18 @@
 use axum::{
-    extract::{Path, Query, State},
-    http::StatusCode,
+    extract::{
+        rejection::{PathRejection, QueryRejection},
+        Path, Query, State,
+    },
     response::IntoResponse,
     routing::get,
     Json, Router,
 };
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::state::AppState;
+use crate::{error::ApiError, state::AppState};
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
@@ -30,12 +33,20 @@ impl ListCursor {
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)
     }
 
-    fn decode(raw: &str) -> Result<Self, StatusCode> {
+    fn decode(raw: &str) -> Result<Self, ApiError> {
         let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(raw)
-            .map_err(|_| StatusCode::BAD_REQUEST)?;
-        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)
+            .map_err(|_| invalid_cursor())?;
+        serde_json::from_slice(&bytes).map_err(|_| invalid_cursor())
     }
+}
+
+fn invalid_cursor() -> ApiError {
+    ApiError::BadRequest("invalid cursor".to_string())
+}
+
+fn load_failed(_: sqlx::Error) -> ApiError {
+    ApiError::Internal("failed to load list items".to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -57,9 +68,11 @@ pub fn router() -> Router<AppState> {
 
 async fn list_items(
     State(state): State<AppState>,
-    Path(list_id): Path<Uuid>,
-    Query(query): Query<ListQuery>,
-) -> Result<impl IntoResponse, StatusCode> {
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<impl IntoResponse, ApiError> {
+    let Path(list_id) = path?;
+    let Query(query) = query?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
 
     let (after, cursor_total) = match query.cursor.as_deref() {
@@ -97,7 +110,7 @@ async fn fetch_page(
     list_id: Uuid,
     after: Option<Uuid>,
     limit: i64,
-) -> Result<Vec<ListItem>, StatusCode> {
+) -> Result<Vec<ListItem>, ApiError> {
     let rows = sqlx::query_as::<_, ListItem>(
         r#"
         SELECT id, name
@@ -113,12 +126,12 @@ async fn fetch_page(
     .bind(limit)
     .fetch_all(pool)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(load_failed)?;
 
     Ok(rows)
 }
 
-async fn count_items(pool: &PgPool, list_id: Uuid) -> Result<i64, StatusCode> {
+async fn count_items(pool: &PgPool, list_id: Uuid) -> Result<i64, ApiError> {
     let (total,): (i64,) = sqlx::query_as(
         r#"
         SELECT COUNT(*)
@@ -129,7 +142,55 @@ async fn count_items(pool: &PgPool, list_id: Uuid) -> Result<i64, StatusCode> {
     .bind(list_id)
     .fetch_one(pool)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(load_failed)?;
 
     Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::{to_bytes, Body},
+        http::Request,
+    };
+    use sqlx::postgres::PgPoolOptions;
+    use std::time::Duration;
+    use tower::ServiceExt;
+
+    /// Port 1 refuses connections, so any request reaching the database fails.
+    async fn get_error(uri: &str) -> (u16, serde_json::Value) {
+        let pool = PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(200))
+            .connect_lazy("postgres://localhost:1/none")
+            .unwrap();
+        let request = Request::get(uri).body(Body::empty()).unwrap();
+        let response = router()
+            .with_state(AppState { pool })
+            .oneshot(request)
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn list_errors_use_the_envelope() {
+        let id = Uuid::nil();
+        for (uri, status, code) in [
+            ("/lists/nope/items".to_string(), 400, "INVALID_REQUEST"),
+            (format!("/lists/{id}/items?limit=x"), 400, "INVALID_REQUEST"),
+            (
+                format!("/lists/{id}/items?cursor=!"),
+                400,
+                "INVALID_REQUEST",
+            ),
+            (format!("/lists/{id}/items"), 500, "INTERNAL_ERROR"),
+        ] {
+            let (actual, body) = get_error(&uri).await;
+            assert_eq!(actual, status, "{uri}");
+            assert_eq!(body["error"]["code"], code, "{uri}");
+        }
+    }
 }

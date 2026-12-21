@@ -28,3 +28,17 @@ The fields intended for display, per endpoint, are:
 - `GET /api/v1/public/tvl` — `date`, `tvl_usd`
 
 Every field listed above carries `x-display: true` in the OpenAPI spec. This section does not change any response shape; it only documents which existing fields are meant for display.
+
+## Rate limits
+
+A request over the rate limit gets a 429 response. The `Retry-After` header is a whole number of seconds to wait, never a date, and `error.retry_after_seconds` in the JSON body carries the same value:
+
+```json
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Too many requests. Retry after 7 seconds.",
+    "retry_after_seconds": 7
+  }
+}
+```
