@@ -11,19 +11,21 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
+/// RollRequest : Replacement strike and expiry. The underlying, option type, side and size carry over from the rolled position.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RollRequest {
-    #[serde(rename = "strike")]
-    pub strike: f64,
-    #[serde(rename = "expiry_days")]
-    pub expiry_days: f64,
+    #[serde(rename = "new_strike")]
+    pub new_strike: f64,
+    #[serde(rename = "new_expiry_days")]
+    pub new_expiry_days: f64,
 }
 
 impl RollRequest {
-    pub fn new(strike: f64, expiry_days: f64) -> RollRequest {
+    /// Replacement strike and expiry. The underlying, option type, side and size carry over from the rolled position.
+    pub fn new(new_strike: f64, new_expiry_days: f64) -> RollRequest {
         RollRequest {
-            strike,
-            expiry_days,
+            new_strike,
+            new_expiry_days,
         }
     }
 }

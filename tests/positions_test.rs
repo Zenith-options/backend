@@ -427,3 +427,20 @@ async fn rolling_someone_elses_position_404s() {
         "the stranger's failed roll must not have opened a replacement leg either"
     );
 }
+
+#[tokio::test]
+async fn list_endpoints_reject_a_limit_below_one() {
+    let app = TestApp::spawn().await;
+    let token = app.login().await;
+
+    for path in ["/api/v1/positions", "/api/v1/history"] {
+        for limit in [0, -1] {
+            let (status, body) = app
+                .get_with(&format!("{path}?limit={limit}"), Some(&token))
+                .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}?limit={limit}");
+            assert_eq!(body["code"], "INVALID_PAGINATION");
+            assert!(body["error"].is_string());
+        }
+    }
+}

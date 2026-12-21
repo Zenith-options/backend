@@ -33,7 +33,7 @@ You must run all `cargo fuzz` commands from the **workspace root**
 | `json_open_position` | JSON deserialization of `OpenPositionRequest` and `RollPositionRequest` | Never panics; all f64 fields are finite when deserialization succeeds |
 | `json_payoff_request` | JSON deserialization of `PayoffRequest` (variable-length `legs` array) | Never panics; runs math on valid inputs |
 | `json_alert_request` | JSON deserialization of `CreateAlertRequest`, `AddWatchlistRequest`, `NonceRequest`, `VerifyRequest` | Never panics |
-| `cursor_query` | URL-encoded `limit`/`offset` query-string decoding for list endpoints | Never panics; clamped limit always ∈ [1, 200]; offset always ≥ 0 |
+| `cursor_query` | URL-encoded `limit`/`offset` query-string decoding for list endpoints | Never panics; limits below 1 rejected, accepted limit always ∈ [1, 200]; offset always ≥ 0 |
 
 ---
 

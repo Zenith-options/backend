@@ -5,7 +5,7 @@ async fn main() {
     let state = zenith_backend::init_state().await;
     let app = zenith_backend::build_router(state);
 
-    let addr = std::env::var("ZENITH_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8081".to_string());
+    let addr = std::env::var("ZENITH_BIND_ADDRESS").unwrap_or_else(|_| "0.0.0.0:8081".to_string());
     println!("Zenith backend listening on {addr}");
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
 

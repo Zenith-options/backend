@@ -47,6 +47,7 @@ pub enum GetAccountV2Error {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetHistoryV1Error {
+    Status400(models::ApiError),
     UnknownValue(serde_json::Value),
 }
 
@@ -54,6 +55,7 @@ pub enum GetHistoryV1Error {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetHistoryV2Error {
+    Status400(models::ApiError),
     UnknownValue(serde_json::Value),
 }
 
@@ -61,6 +63,7 @@ pub enum GetHistoryV2Error {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListPositionsV1Error {
+    Status400(models::ApiError),
     UnknownValue(serde_json::Value),
 }
 
@@ -68,6 +71,7 @@ pub enum ListPositionsV1Error {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListPositionsV2Error {
+    Status400(models::ApiError),
     UnknownValue(serde_json::Value),
 }
 
