@@ -53,6 +53,9 @@ url = "2.5.9"
 tower-http = { version = "0.5", features = ["cors", "trace", "request-id", "compression-gzip", "compression-br", "compression-zstd"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Names the failing field when a JSON body is rejected. Must resolve to the
+# same version axum uses, since its error type is downcast in src/error.rs.
+serde_path_to_error = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }

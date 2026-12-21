@@ -12,6 +12,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use serde::Deserialize;
+use zenith_backend::pagination::normalize_cursor;
 
 #[derive(Debug, Deserialize)]
 #[allow(dead_code)]
@@ -26,6 +27,7 @@ struct ListPositionsQuery {
 struct HistoryQuery {
     limit: Option<i64>,
     offset: Option<i64>,
+    cursor: Option<String>,
 }
 
 const DEFAULT_LIST_LIMIT: i64 = 50;
@@ -79,6 +81,11 @@ fuzz_target!(|data: &[u8]| {
         match validate_offset(q.offset) {
             Ok(offset) => assert!(offset >= 0),
             Err(_) => assert!(q.offset.map(|o| o < 0).unwrap_or(false)),
+        }
+
+        // A blank cursor must count as absent, never reach the decoder.
+        if let Some(cursor) = normalize_cursor(q.cursor.as_deref()) {
+            assert!(!cursor.trim().is_empty());
         }
     }
 });
