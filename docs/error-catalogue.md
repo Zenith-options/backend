@@ -37,6 +37,7 @@ Do not hand-edit the generated sections of this file; edit `error-codes.json` an
 | `SERIES_NOT_FOUND` | 404 | The referenced series does not exist. |
 | `MISSING_TRUSTLINE` | 422 | A required trustline is missing. |
 | `UNAUTHORIZED` | 403 | The caller is not authorized for this action. |
+| `CONTRACT_NOT_FOUND` | 404 | The referenced contract does not exist or is not deployed. |
 | `BUDGET_EXCEEDED` | 422 | The transaction would exceed the network CPU instruction budget. |
 | `STORAGE_ARCHIVED` | 422 | A storage entry required by the transaction has been archived. |
 | `AUTH_FAILURE` | 403 | Soroban authentication requirements were not satisfied. |
