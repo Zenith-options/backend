@@ -77,20 +77,29 @@ broken and continuing would only produce more failures.
 
 ## Progress reporting
 
-A backfill can run for a long time, so `BackfillRunner::run` emits a periodic
-progress line while it works. The line is written to **stderr** so it never
-pollutes machine-readable output on stdout, and it reports the blocks
-processed so far, the current ledger height, and the elapsed time:
+A backfill can run for a long time, so `run_backfill` in
+`crates/indexer/src/backfill.rs` logs a progress line while it works. The line
+goes through `tracing` at `info` level, so it follows the configured log level
+and format, and it reports the last processed block, the target block and the
+elapsed time:
 
 ```
-backfill progress: blocks=1200 height=4821000 elapsed=30.0s
+INFO backfill progress last_processed=4821000 target_block=4900000 elapsed_secs=30
 ```
 
-A line is emitted every `ZENITH_INDEXER_PROGRESS_INTERVAL_MS` milliseconds
-(30 000 by default) and after every `ZENITH_INDEXER_PROGRESS_BLOCKS` blocks
-(1 000 by default), whichever comes first. Progress reporting is purely
-observational: it does not change the batching, ordering or projection of the
-replay, and it stops as soon as the run finishes.
+| Setting | Default | Meaning |
+|---|---|---|
+| `INDEXER_BACKFILL_PROGRESS_BLOCKS` | `1000` | Blocks between two progress lines. `0` disables them. |
+
+Progress is checked after each batch is committed, so a reported block is
+always safely stored or recorded as skipped. An interval smaller than
+`INDEXER_BACKFILL_BATCH_SIZE` therefore logs once per batch. A run shorter than
+one interval logs no progress lines, and a run that has logged at least one
+also logs when it reaches the target. The `backfill complete` summary line
+follows as before.
+
+`BackfillRunner` does not emit progress lines; use `indexer_backfill_runs` to
+follow its replays.
 
 ## The retention limitation
 
@@ -139,8 +148,8 @@ the reason when it is not.
    with the oldest gap.
 4. Replay the repairable ranges through `BackfillRunner`. The plan reports
    the ranges it will replay and the ranges it refuses to replay, with the
-   reason. Watch the `backfill progress:` lines on stderr to confirm the run
-   is advancing and to estimate how long it will take.
+   reason. Watch `indexer_backfill_runs` to confirm the run is advancing: a
+   row is recorded as each range finishes.
 5. Check `indexer_backfill_runs` for the outcome of every replay, and
    `indexer_ledger_gaps` for the gaps that are still open. The run summary
    includes the skipped-block count; a non-zero count means some blocks were

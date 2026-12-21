@@ -7,6 +7,7 @@
 //! last persisted height.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::{Context, Result};
 use tracing::{debug, info, warn};
@@ -25,6 +26,56 @@ pub struct BackfillSummary {
     pub last_written: Option<BlockHeight>,
     /// Number of blocks skipped because they could not be parsed.
     pub skipped: usize,
+}
+
+/// Logs how far a backfill has advanced, at most once per `interval` blocks.
+struct ProgressReporter {
+    /// Blocks between two lines; zero disables reporting.
+    interval: u64,
+    target: BlockHeight,
+    started: Instant,
+    /// Blocks processed so far, including skipped ones.
+    processed: u64,
+    /// Value of `processed` when the last line was logged.
+    last_logged: u64,
+}
+
+impl ProgressReporter {
+    fn new(interval: u64, target: BlockHeight) -> Self {
+        Self {
+            interval,
+            target,
+            started: Instant::now(),
+            processed: 0,
+            last_logged: 0,
+        }
+    }
+
+    /// Records a finished batch of `count` blocks ending at `last`, and logs a
+    /// progress line if one is due.
+    fn batch_done(&mut self, last: BlockHeight, count: u64) {
+        if self.advance(last, count) {
+            info!(
+                last_processed = last.0,
+                target_block = self.target.0,
+                elapsed_secs = self.started.elapsed().as_secs(),
+                "backfill progress"
+            );
+        }
+    }
+
+    /// Returns whether a line is due: an interval has passed, or a run that has
+    /// already logged reached its target, so its last line never stops short.
+    fn advance(&mut self, last: BlockHeight, count: u64) -> bool {
+        self.processed += count;
+        let interval_passed = self.processed - self.last_logged >= self.interval;
+        let finishing = self.last_logged > 0 && last >= self.target;
+        let due = self.interval > 0 && (interval_passed || finishing);
+        if due {
+            self.last_logged = self.processed;
+        }
+        due
+    }
 }
 
 /// Streams blocks in `[from, to]` to the store in bounded batches.
@@ -50,6 +101,7 @@ pub async fn run_backfill(
     let mut last_written: Option<BlockHeight> = None;
     let mut skipped: usize = 0;
     let mut cursor = from;
+    let mut progress = ProgressReporter::new(config.backfill_progress_blocks, to);
 
     while cursor <= to {
         let batch_end = BlockHeight(cursor.0.saturating_add(batch_size as u64 - 1).min(to.0));
@@ -74,6 +126,7 @@ pub async fn run_backfill(
         let batch_last = blocks.last().map(|b| b.height).unwrap_or(batch_end);
         last_written = Some(batch_last);
         debug!(last = batch_last.0, "batch written");
+        progress.batch_done(batch_end, batch_end.0 - cursor.0 + 1);
 
         if batch_end >= to {
             break;
@@ -133,4 +186,42 @@ fn is_parse_error(err: &anyhow::Error) -> bool {
             .downcast_ref::<crate::source::ParseError>()
             .is_some()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Heights at which a run over `1..=target` logs a progress line.
+    fn logged_at(interval: u64, batch: u64, target: u64) -> Vec<u64> {
+        let mut progress = ProgressReporter::new(interval, BlockHeight(target));
+        let mut logged = Vec::new();
+        let mut done = 0;
+        while done < target {
+            let count = batch.min(target - done);
+            done += count;
+            if progress.advance(BlockHeight(done), count) {
+                logged.push(done);
+            }
+        }
+        logged
+    }
+
+    #[test]
+    fn long_runs_log_every_interval_and_at_the_target() {
+        assert_eq!(logged_at(1_000, 500, 2_700), [1_000, 2_000, 2_700]);
+        assert_eq!(logged_at(1_000, 500, 1_001), [1_000, 1_001]);
+        assert_eq!(logged_at(1_000, 500, 2_000), [1_000, 2_000]);
+    }
+
+    #[test]
+    fn intervals_smaller_than_a_batch_log_once_per_batch() {
+        assert_eq!(logged_at(10, 500, 1_200), [500, 1_000, 1_200]);
+    }
+
+    #[test]
+    fn short_runs_and_a_zero_interval_log_nothing() {
+        assert!(logged_at(1_000, 500, 999).is_empty());
+        assert!(logged_at(0, 500, 5_000).is_empty());
+    }
 }
