@@ -82,11 +82,10 @@ networkPolicy:
     app.kubernetes.io/name: redis
   redisPort: 6379
 
-serviceMonitor:
-  enabled: true
-  interval: 30s
-  scrapeTimeout: 10s
-  labels: {}
+# There is deliberately no ServiceMonitor in this chart: the API serves no
+# Prometheus endpoint, so a scrape target could only ever fail. Add one back
+# together with a /metrics route and a matching named port on the API
+# container and Service.
 
 resources:
   requests:

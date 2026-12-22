@@ -6,8 +6,14 @@ async fn main() {
     let app = zenith_backend::build_router(state);
 
     let addr = std::env::var("ZENITH_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8081".to_string());
+    let listener = match tokio::net::TcpListener::bind(&addr).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            tracing::error!(%addr, %error, "failed to bind listen address");
+            std::process::exit(1);
+        }
+    };
     println!("Zenith backend listening on {addr}");
-    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
 
     // Track in-flight requests so the shutdown path can report how many
     // requests were still being served when SIGTERM arrived.
