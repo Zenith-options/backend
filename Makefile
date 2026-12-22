@@ -9,20 +9,37 @@
 # (default ./exports).
 EXPORT_DIR ?= exports
 
-.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare help
+.PHONY: check-docker duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare help
 
 help:
 	@echo "Available targets:"
-	@echo "  chain-local-up      Start the local Soroban chain"
-	@echo "  chain-local-down    Stop the local Soroban chain"
+	@echo "  chain-local-up      Start the local Soroban chain (requires Docker)"
+	@echo "  chain-local-down    Stop the local Soroban chain (requires Docker)"
 	@echo "  chain-local-deploy  Deploy contracts to the local chain"
+	@echo "  compose-up          Start the local API and database (requires Docker)"
+	@echo "  compose-down        Stop the local API and database (requires Docker)"
+	@echo "  compose-reset       Delete local data and restart the stack (requires Docker)"
+	@echo "  compose-logs        Follow the local stack's logs (requires Docker)"
+	@echo "  compose-ps          Show the local stack's containers (requires Docker)"
 	@echo "  duckdb-demo         Query analytics exports with DuckDB"
 	@echo "  sqlx-prepare        Regenerate the .sqlx offline query cache (requires DATABASE_URL)"
 
-chain-local-up:
+## Fail early, with instructions, when Docker is missing or not running.
+check-docker:
+	@if ! command -v docker >/dev/null 2>&1; then \
+		echo "error: Docker is not installed or not on PATH. Install it (https://docs.docker.com/get-docker/), then run 'docker info' to verify." >&2; \
+		exit 1; \
+	elif ! docker info >/dev/null 2>&1; then \
+		echo "error: cannot reach the Docker daemon. Start Docker Desktop or run 'sudo systemctl start docker', then run 'docker info' to verify." >&2; \
+		exit 1; \
+	fi
+
+include makefile_compose_reset.mk
+
+chain-local-up: check-docker
 	docker compose -f deploy/soroban-local.yml up -d --wait
 
-chain-local-down:
+chain-local-down: check-docker
 	docker compose -f deploy/soroban-local.yml down -v
 
 chain-local-deploy:
