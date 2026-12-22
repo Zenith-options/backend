@@ -9,10 +9,11 @@
 # (default ./exports).
 EXPORT_DIR ?= exports
 
-.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare help
+.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy setup sqlx-prepare help
 
 help:
 	@echo "Available targets:"
+	@echo "  setup               Prepare a local checkout (.env, .sqlx cache)"
 	@echo "  chain-local-up      Start the local Soroban chain"
 	@echo "  chain-local-down    Stop the local Soroban chain"
 	@echo "  chain-local-deploy  Deploy contracts to the local chain"
@@ -28,13 +29,46 @@ chain-local-down:
 chain-local-deploy:
 	bash scripts/deploy-soroban.sh local deploy/local-contracts.json
 
+## Prepare a local checkout. Never needs a database: the .sqlx cache is only
+## regenerated when DATABASE_URL is set in the environment.
+setup:
+	@if [ -f .env ]; then \
+		echo ".env already exists, leaving it alone"; \
+	else \
+		cp .env.example .env && echo "Created .env from .env.example; review it before running"; \
+	fi
+	@if [ -n "$$DATABASE_URL" ]; then \
+		$(MAKE) sqlx-prepare; \
+	else \
+		echo "DATABASE_URL is not set; keeping the committed .sqlx cache. After changing a query or migration, run: DATABASE_URL=<migrated database> make sqlx-prepare"; \
+	fi
+	@echo "Setup complete. To build without a database, run: SQLX_OFFLINE=true cargo build"
+
 ## Regenerate the committed .sqlx offline query cache from a live database.
-## Requires DATABASE_URL to be set in the environment.
+## Requires DATABASE_URL to be set in the environment. If the run fails or is
+## interrupted, the previous .sqlx is put back; the failed attempt and the
+## backup stay under target/ (gitignored, cleared by `cargo clean`).
 sqlx-prepare:
 	@if [ -z "$$DATABASE_URL" ]; then \
 		echo "error: DATABASE_URL is not set. Export DATABASE_URL to a live database before running 'make sqlx-prepare'." >&2; \
 		exit 1; \
 	fi
+	@mkdir -p target && backup=$$(mktemp -d target/sqlx-backup.XXXXXX) || exit 1; \
+	cp -a .sqlx "$$backup/previous" || exit 1; \
+	restore() { \
+		status=$$?; \
+		if [ "$$status" -ne 0 ]; then \
+			if mv .sqlx "$$backup/failed" && cp -a "$$backup/previous" .sqlx; then \
+				echo "error: sqlx prepare failed; previous .sqlx restored" >&2; \
+			else \
+				echo "error: could not restore .sqlx; the previous cache is in $$backup/previous" >&2; \
+			fi; \
+		fi; \
+		exit "$$status"; \
+	}; \
+	trap restore EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
 	cargo sqlx prepare --workspace
 
 ## Query the analytics exports with DuckDB: row counts per dataset, a
