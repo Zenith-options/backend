@@ -146,6 +146,24 @@ impl TestApp {
             .await
     }
 
+    /// Like `post_with`, but also returns the response headers.
+    pub async fn post_raw(
+        &self,
+        path: &str,
+        body: Value,
+        token: Option<&str>,
+    ) -> (StatusCode, axum::http::HeaderMap, Value) {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/json");
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        self.send_raw(builder.body(Body::from(body.to_string())).unwrap())
+            .await
+    }
+
     pub async fn delete_with(&self, path: &str, token: &str) -> (StatusCode, Value) {
         let req = Request::builder()
             .method("DELETE")

@@ -719,6 +719,7 @@ fn auth_rate_limited_routes() -> Router<AppState> {
             .key_extractor(SmartIpKeyExtractor)
             .per_second(2)
             .burst_size(10)
+            .error_handler(rate_limit_key::rate_limit_error_response)
             .finish()
             .expect("rate limiter config"),
     );
@@ -747,6 +748,7 @@ fn mutation_rate_limited_routes() -> Router<AppState> {
             .key_extractor(BearerOrIpKeyExtractor)
             .per_second(5)
             .burst_size(20)
+            .error_handler(rate_limit_key::rate_limit_error_response)
             .finish()
             .expect("rate limiter config"),
     );

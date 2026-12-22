@@ -58,7 +58,7 @@ replayed in slices instead of one enormous request.
 
 `BackfillRunner::run` replays the ranges in ascending order, so the
 projection always moves forward. It pages through the events of a range
-(`ZENITH_INDEXER_PAGE_LIMIT` ledgers per request,
+(`ZENITH_INDEXER_PAGE_LIMIT` events per request,
 `ZENITH_INDEXER_RATE_LIMIT_MS` pause between requests) and writes through
 the same projection step as the live indexer. A range that fails is reported
 in the result and the run continues: one bad range must not stop the repair.
