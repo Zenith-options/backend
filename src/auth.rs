@@ -64,24 +64,56 @@ pub struct NonceResponse {
     pub message: String,
 }
 
+/// Trims surrounding whitespace (a common copy-paste artefact) from a wallet
+/// address and rejects addresses that are empty once trimmed. Both auth
+/// endpoints go through this, so the nonce is stored and looked up under the
+/// same address however the client padded it.
+fn normalize_wallet_address(wallet_address: &str) -> Result<&str, AppError> {
+    let trimmed = wallet_address.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::validation("wallet_address", "must not be empty"));
+    }
+    Ok(trimmed)
+}
+
+/// A sign-in challenge: the message to sign and the clean address it is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NonceMessage {
+    pub wallet_address: String,
+    pub message: String,
+}
+
+/// Builds the canonical sign-in message for `wallet_address`. The address is
+/// not part of the signed text; it is returned normalized so callers bind the
+/// nonce to the clean form.
+pub fn build_nonce_message(wallet_address: &str, nonce: &str) -> Result<NonceMessage, AppError> {
+    Ok(NonceMessage {
+        wallet_address: normalize_wallet_address(wallet_address)?.to_string(),
+        message: format!("Sign in to Zenith\nNonce: {nonce}"),
+    })
+}
+
 pub async fn post_nonce(
     State(state): State<AppState>,
     ValidatedJson(req): ValidatedJson<NonceRequest>,
 ) -> Result<Json<NonceResponse>, AppError> {
-    if crate::strkey::decode_stellar_public_key(&req.wallet_address).is_err() {
+    let nonce = random_token_hex(16);
+    let NonceMessage {
+        wallet_address,
+        message,
+    } = build_nonce_message(&req.wallet_address, &nonce)?;
+    if crate::strkey::decode_stellar_public_key(&wallet_address).is_err() {
         return Err(AppError::new(
             StatusCode::BAD_REQUEST,
             "wallet_address is not a valid Stellar G... address",
         ));
     }
 
-    let nonce = random_token_hex(16);
-    let message = format!("Sign in to Zenith\nNonce: {nonce}");
     let expires_at = format_unix_secs(now_unix() + NONCE_TTL_SECS);
 
     sqlx::query("INSERT INTO auth_nonces (nonce, wallet_address, expires_at) VALUES (?, ?, ?)")
         .bind(&message)
-        .bind(&req.wallet_address)
+        .bind(&wallet_address)
         .bind(&expires_at)
         .execute(&state.db)
         .await
@@ -174,8 +206,10 @@ pub struct VerifyResponse {
 pub async fn post_verify(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    AppJson(req): AppJson<VerifyRequest>,
+    AppJson(mut req): AppJson<VerifyRequest>,
 ) -> Result<Json<VerifyResponse>, AppError> {
+    req.wallet_address = normalize_wallet_address(&req.wallet_address)?.to_string();
+
     let expires_at: Option<String> = sqlx::query_scalar(
         "SELECT expires_at FROM auth_nonces WHERE nonce = ? AND wallet_address = ?",
     )
@@ -205,6 +239,9 @@ pub async fn post_verify(
 
     // Collect signatures to verify
     let mut sig_list: Vec<SignerSignature> = req.signatures.clone().unwrap_or_default();
+    for sig in &mut sig_list {
+        sig.public_key = sig.public_key.trim().to_string();
+    }
     if let Some(single_sig) = &req.signature {
         if sig_list.is_empty() {
             sig_list.push(SignerSignature {
@@ -642,6 +679,25 @@ mod tests {
             std::env::temp_dir().join(format!("zenith-auth-test-{}.db", uuid::Uuid::new_v4()));
         let pool = crate::db::init_pool(&format!("sqlite://{}", db_path.display())).await;
         (pool, db_path)
+    }
+
+    #[test]
+    fn padded_address_builds_the_same_nonce_message_as_the_clean_one() {
+        let clean = build_nonce_message("GTEST", "abc123").unwrap();
+        assert_eq!(clean.wallet_address, "GTEST");
+        assert_eq!(clean.message, "Sign in to Zenith\nNonce: abc123");
+        for padded in ["  GTEST", "GTEST  ", "\t GTEST\r\n"] {
+            assert_eq!(build_nonce_message(padded, "abc123").unwrap(), clean);
+        }
+    }
+
+    #[test]
+    fn blank_address_is_rejected_by_the_nonce_message_builder() {
+        for blank in ["", "   ", "\t\n"] {
+            let err = build_nonce_message(blank, "abc123").unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.code.as_deref(), Some("validation_failed"));
+        }
     }
 
     #[tokio::test]

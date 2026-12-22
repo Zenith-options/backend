@@ -113,6 +113,20 @@ fn base32_decode(s: &str) -> Result<Vec<u8>, String> {
 }
 
 // ============================================================================
+// Issue #576: Option leg expiry validation
+// ============================================================================
+
+/// Rejects a leg whose expiry is before the current ledger time (both unix
+/// seconds). An expiry equal to `now` is still settleable and is accepted.
+pub fn validate_leg_expiry(expiry: i64, now: i64) -> Result<i64, String> {
+    if expiry < now {
+        return Err("invalid_expiry: expiry is in the past".to_string());
+    }
+
+    Ok(expiry)
+}
+
+// ============================================================================
 // Tests
 // ============================================================================
 
@@ -173,6 +187,17 @@ mod tests {
     fn test_payoff_with_legs_success() {
         let legs = vec![PayoffLeg { strike: 100.0, quantity: 10 }];
         assert!(build_payoff_series(&legs).is_ok());
+    }
+
+    #[test]
+    fn test_expiry_past_rejected() {
+        assert!(validate_leg_expiry(999, 1_000).is_err());
+    }
+
+    #[test]
+    fn test_expiry_now_or_future_accepted() {
+        assert_eq!(validate_leg_expiry(1_000, 1_000), Ok(1_000));
+        assert_eq!(validate_leg_expiry(1_001, 1_000), Ok(1_001));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
+use crate::error::AppError;
 use crate::AppState;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -105,15 +106,13 @@ pub async fn settle_series_early(
     Path(id): Path<i64>,
     headers: HeaderMap,
     Json(request): Json<EarlySettlementRequest>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<StatusCode, AppError> {
     require_operator(&headers)?;
-    if !request.settlement_price.is_finite() || request.settlement_price < 0.0 {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
+    crate::settlement_price::validate_price(request.settlement_price)?;
     if request.path_high.is_some_and(|v| !v.is_finite())
         || request.path_low.is_some_and(|v| !v.is_finite())
     {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        return Err(StatusCode::UNPROCESSABLE_ENTITY.into());
     }
     let series_payoff = sqlx::query_as::<_, (String, String)>(
         "SELECT payoff_kind, payoff_config FROM option_series
@@ -139,7 +138,7 @@ pub async fn settle_series_early(
     })?
     .ok_or(StatusCode::CONFLICT)?;
     if registry_config.0 != 1 {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
     let payoff_config: serde_json::Value = serde_json::from_str(if series_payoff.1 == "{}" {
         &registry_config.1
@@ -178,12 +177,12 @@ pub async fn settle_series_early(
             || *contracts <= 0.0
             || *collateral < 0.0
         {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
         let is_call = match option_type.as_str() {
             "call" => true,
             "put" => false,
-            _ => return Err(StatusCode::CONFLICT),
+            _ => return Err(StatusCode::CONFLICT.into()),
         };
         let payout = crate::payoff::evaluate_payoff(
             &series_payoff.0,
@@ -197,7 +196,7 @@ pub async fn settle_series_early(
         let side = match position_type.as_str() {
             "long" => 1.0,
             "short" => -1.0,
-            _ => return Err(StatusCode::CONFLICT),
+            _ => return Err(StatusCode::CONFLICT.into()),
         };
         let realized_pnl = (payout - entry_premium) * contracts * side;
         let adjustment = wallet_adjustments.entry(wallet.clone()).or_default();
@@ -220,7 +219,7 @@ pub async fn settle_series_early(
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
         if result.rows_affected() != 1 {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
     }
     for (wallet, (balance_delta, collateral_release)) in wallet_adjustments {
@@ -272,7 +271,8 @@ pub async fn settle_series_early(
             StatusCode::NOT_FOUND
         } else {
             StatusCode::CONFLICT
-        });
+        }
+        .into());
     }
     sqlx::query(
         "INSERT INTO series_settlements (series_id, settlement_price, settled_positions)
