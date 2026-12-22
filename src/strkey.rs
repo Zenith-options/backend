@@ -155,6 +155,39 @@ mod tests {
     }
 
     #[test]
+    fn rejects_valid_address_with_trailing_bytes() {
+        let address = encode_stellar_public_key(&std::array::from_fn(|i| i as u8));
+        assert!(decode_stellar_public_key(&address).is_ok());
+
+        // Every suffix length up to two full base32 blocks, so both aligned
+        // (decodable) and unaligned suffixes are covered.
+        for extra in 1..=16 {
+            let padded = format!("{address}{}", "A".repeat(extra));
+            assert!(
+                decode_stellar_public_key(&padded).is_err(),
+                "accepted {extra} trailing characters"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_checksummed_payload_that_is_not_32_bytes() {
+        // The checksum is valid here, so only the length check can reject these.
+        for len in [0, 31, 33, 40] {
+            let address = encode_strkey(ED25519_PUBLIC_KEY_VERSION_BYTE, &vec![7u8; len]);
+            let err = decode_stellar_public_key(&address).unwrap_err();
+            assert!(err.contains("35-byte"), "{len}-byte key: {err}");
+        }
+    }
+
+    #[test]
+    fn trailing_bytes_corpus_entry_is_a_valid_address_plus_suffix() {
+        let entry = include_str!("../fuzz/corpus/strkey_decode/trailing_bytes");
+        assert!(decode_stellar_public_key(&entry[..56]).is_ok());
+        assert!(decode_stellar_public_key(entry).is_err());
+    }
+
+    #[test]
     fn rejects_corrupted_checksum() {
         let contract_id = [7u8; 32];
         let mut address = encode_contract_id(&contract_id);
