@@ -42,6 +42,49 @@ deficit stays open (warn log, visible in coverage report)
 Withdrawals are refused while any deficit is open: the reserve exists to
 cover those first.
 
+## Funding the reserve
+
+Inflows are recorded as journal entries (`contribution`, `liquidation_penalty`,
+`fee_share`). To move funds into the reserve over the API, use the
+[top-up endpoint](#top-up-endpoint) below.
+
+## Top-up endpoint
+
+`POST /api/v1/insurance/topup`
+
+Requires authentication (a valid bearer token); unauthenticated requests are
+rejected with `401`.
+
+Request body:
+
+```json
+{
+  "amount": 10000000,
+  "source": "contribution",
+  "reference": "treasury-2024-06"
+}
+```
+
+- `amount` (integer, required): stroops to add to the reserve; must be positive.
+- `source` (string, required): one of `contribution`, `liquidation_penalty`,
+  `fee_share`.
+- `reference` (string, optional): free-form idempotency/reference label.
+
+Response (`200 OK`):
+
+```json
+{
+  "entry_id": 42,
+  "amount": 10000000,
+  "source": "contribution",
+  "reference": "treasury-2024-06",
+  "balance_after": 25000000
+}
+```
+
+Error codes returned by this endpoint (`400`, `401`, `422`, `500`) are
+described in the [error catalogue](error-catalogue.md#insurance-reserve).
+
 ## Coverage metric
 
 `GET /api/v1/insurance/coverage` (public) returns:
