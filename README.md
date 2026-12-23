@@ -333,3 +333,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
+
+<!-- handsoff-issue-540 -->
+- #540: `docs/chain-operations.md` describes alerting thresholds that no longer match the code
