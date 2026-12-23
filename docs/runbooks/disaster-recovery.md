@@ -125,6 +125,20 @@ Ingestion is idempotent (`chain_events` is unique on
 Record the restore source, timestamp, drift per signer and total time in
 the incident log; paste the RTO into the table in [`restore.md`](restore.md).
 
+## Startup database connection errors
+
+When the service or the migration runner cannot reach the database at
+startup, it logs an error line naming the resolved connection target —
+host, port and database name — before exiting. Credentials (password and
+the full connection string) are never logged. The underlying driver error
+message is included so a DNS failure can be told apart from an
+authentication failure.
+
+Use that line to confirm what the configuration resolved to (for example
+`DATABASE_URL` / `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME` as
+documented in `.env.example`) before checking network reachability or
+credentials.
+
 ## Scenarios
 
 | Scenario | Action |

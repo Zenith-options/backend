@@ -11,6 +11,37 @@ pub struct IndexerConfig {
     pub backfill_batch_size: usize,
 }
 
+/// Formats a database connection URL as `host:port/database` with any
+/// credentials (user, password, query parameters) stripped so it is safe to
+/// log at error level.
+pub fn format_db_target(database_url: &str) -> String {
+    let without_scheme = database_url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(database_url);
+
+    // Strip credentials: everything up to and including the last '@' before
+    // the first '/' (the authority section).
+    let (authority, path) = match without_scheme.split_once('/') {
+        Some((auth, rest)) => (auth, Some(rest)),
+        None => (without_scheme, None),
+    };
+
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+
+    let database = path
+        .map(|p| p.split('?').next().unwrap_or(p))
+        .filter(|p| !p.is_empty());
+
+    match database {
+        Some(db) => format!("{}/{}", host_port, db),
+        None => host_port.to_string(),
+    }
+}
+
 impl IndexerConfig {
     pub fn from_env() -> Self {
         let backfill_batch_size = env::var("INDEXER_BACKFILL_BATCH_SIZE")
