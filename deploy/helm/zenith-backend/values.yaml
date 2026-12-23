@@ -31,6 +31,13 @@ probes:
   readiness:
     path: /ready
 
+# Prometheus metrics are served on a dedicated port/path so they are not
+# exposed through the public ingress.
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+
 runtimeSecretName: zenith-backend-runtime
 externalSecrets:
   enabled: false
@@ -86,6 +93,8 @@ serviceMonitor:
   enabled: true
   interval: 30s
   scrapeTimeout: 10s
+  port: metrics
+  path: /metrics
   labels: {}
 
 resources:

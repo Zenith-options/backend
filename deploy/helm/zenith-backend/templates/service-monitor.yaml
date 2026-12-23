@@ -14,8 +14,8 @@ spec:
       {{- include "zenith-backend.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: api
   endpoints:
-    - port: http
-      path: /metrics
+    - port: {{ .Values.serviceMonitor.port | default "metrics" }}
+      path: {{ .Values.serviceMonitor.path | default "/metrics" }}
       interval: {{ .Values.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
 {{- end }}
