@@ -39,6 +39,10 @@ pub async fn run_backfill(
     from: BlockHeight,
     to: BlockHeight,
 ) -> Result<BackfillSummary> {
+    let correlation_id = crate::logging::new_correlation_id();
+    let span = tracing::info_span!("backfill", correlation_id = %correlation_id);
+    let _guard = span.enter();
+
     let batch_size = config.backfill_batch_size.max(1);
     info!(
         from = from.0,

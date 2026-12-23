@@ -1,6 +1,6 @@
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::IntoResponse,
     routing::get,
     Json, Router,
@@ -10,6 +10,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::state::AppState;
+
+const CORRELATION_ID_HEADER: &str = "x-correlation-id";
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
@@ -55,11 +57,26 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/lists/:list_id/items", get(list_items))
 }
 
+/// Resolve the correlation id for this request: reuse an inbound
+/// `x-correlation-id` header when present, otherwise generate a fresh one.
+fn correlation_id(headers: &HeaderMap) -> String {
+    headers
+        .get(CORRELATION_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| Uuid::new_v4().to_string())
+}
+
 async fn list_items(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(list_id): Path<Uuid>,
     Query(query): Query<ListQuery>,
 ) -> Result<impl IntoResponse, StatusCode> {
+    let correlation_id = correlation_id(&headers);
+    tracing::info!(correlation_id = %correlation_id, list_id = %list_id, "listing list items");
+
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
 
     let (after, cursor_total) = match query.cursor.as_deref() {
@@ -70,11 +87,23 @@ async fn list_items(
         None => (None, None),
     };
 
-    let items = fetch_page(&state.pool, list_id, after, limit).await?;
+    let items = fetch_page(&state.pool, list_id, after, limit)
+        .await
+        .map_err(|status| {
+            tracing::error!(correlation_id = %correlation_id, list_id = %list_id, "failed to fetch list items");
+            status
+        })?;
 
     let total = match cursor_total {
         Some(total) => Some(total),
-        None => Some(count_items(&state.pool, list_id).await?),
+        None => Some(
+            count_items(&state.pool, list_id)
+                .await
+                .map_err(|status| {
+                    tracing::error!(correlation_id = %correlation_id, list_id = %list_id, "failed to count list items");
+                    status
+                })?,
+        ),
     };
 
     let next_cursor = items.last().map(|item| {
@@ -85,11 +114,19 @@ async fn list_items(
         .encode()
     });
 
-    Ok(Json(ListResponse {
-        items,
-        next_cursor,
-        total,
-    }))
+    let mut response_headers = HeaderMap::new();
+    if let Ok(value) = HeaderValue::from_str(&correlation_id) {
+        response_headers.insert(HeaderName::from_static(CORRELATION_ID_HEADER), value);
+    }
+
+    Ok((
+        response_headers,
+        Json(ListResponse {
+            items,
+            next_cursor,
+            total,
+        }),
+    ))
 }
 
 async fn fetch_page(

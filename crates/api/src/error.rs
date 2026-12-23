@@ -5,6 +5,7 @@ use axum::{
 };
 use serde::Serialize;
 use serde_json::json;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Structured error body returned for all error responses.
 #[derive(Debug, Serialize)]
@@ -83,6 +84,14 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code) = self.status_and_code();
+        let correlation_id = current_correlation_id();
+        tracing::error!(
+            correlation_id = %correlation_id,
+            status = status.as_u16(),
+            code = code,
+            message = %self.message(),
+            "api error response"
+        );
         let body = ErrorBody {
             error: ErrorDetail {
                 code: code.to_string(),
@@ -116,6 +125,14 @@ impl From<anyhow::Error> for ApiError {
 
 /// Helper to build a JSON error response directly.
 pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response {
+    let correlation_id = current_correlation_id();
+    tracing::error!(
+        correlation_id = %correlation_id,
+        status = status.as_u16(),
+        code = code,
+        message = message,
+        "api error response"
+    );
     let body = json!({
         "error": {
             "code": code,
@@ -123,4 +140,31 @@ pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response
         }
     });
     (status, Json(body)).into_response()
+}
+
+static CORRELATION_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+tokio::task_local! {
+    static CORRELATION_ID: String;
+}
+
+/// Generate a new correlation identifier for an API request or worker job.
+pub fn new_correlation_id() -> String {
+    let seq = CORRELATION_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("corr-{}-{}", std::process::id(), seq)
+}
+
+/// Run a future with the given correlation identifier bound to the current task.
+pub async fn with_correlation_id<F, T>(correlation_id: String, fut: F) -> T
+where
+    F: std::future::Future<Output = T>,
+{
+    CORRELATION_ID.scope(correlation_id, fut).await
+}
+
+/// Return the correlation identifier bound to the current task, if any.
+pub fn current_correlation_id() -> String {
+    CORRELATION_ID
+        .try_with(|id| id.clone())
+        .unwrap_or_else(|_| "unknown".to_string())
 }
