@@ -333,3 +333,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
+
+<!-- handsoff-issue-601 -->
+- #601: Worker job failures are logged without the job name or attempt number
