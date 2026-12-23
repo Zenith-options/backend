@@ -12,6 +12,10 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
+    - name: metrics
+      port: {{ .Values.service.metricsPort | default 9090 }}
+      targetPort: metrics
+      protocol: TCP
   selector:
     {{- include "zenith-backend.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: api
