@@ -31,8 +31,20 @@ fuzz_target!(|data: &[u8]| {
         );
     }
 
-    // 3. The canonical sign-in message format must be constructible from any
-    //    wallet-address string without panicking, regardless of validity.
+    // 3. The nonce message builder must never panic, must reject addresses
+    //    that are empty after trimming, and must build the same message
+    //    for a padded address as for the clean one.
     let nonce_hex = "deadbeef00112233445566778899aabb";
-    let _message = format!("Sign in to Zenith\nNonce: {nonce_hex}");
+    let message = zenith_backend::auth::build_auth_nonce_message(addr, nonce_hex);
+    if addr.trim().is_empty() {
+        assert!(message.is_none(), "whitespace-only address must be rejected");
+    } else {
+        let clean_message =
+            zenith_backend::auth::build_auth_nonce_message(addr.trim(), nonce_hex);
+        assert_eq!(message, clean_message, "padded and clean addresses must match");
+        assert_eq!(
+            message.as_deref(),
+            Some("Sign in to Zenith\nNonce: deadbeef00112233445566778899aabb")
+        );
+    }
 });
