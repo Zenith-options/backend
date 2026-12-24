@@ -4,6 +4,23 @@
 
 Buckets representing fewer than ten wallets are suppressed. Time windows are coarse and fixed to reduce differencing risk. Responses include an ETag and `Cache-Control: public, max-age=300, stale-while-revalidate=60`; breaking field changes require a new API version.
 
+## Request correlation (`X-Request-Id`)
+
+Every response carries an `x-request-id` header. If the request already
+has an `X-Request-Id` header, its value is echoed back unchanged; if it
+does not, the server generates a fresh UUIDv4 for that request
+(`SetRequestIdLayer` with `request_id::MakeRequestUuid` in `src/lib.rs`
+and `src/request_id.rs`, propagated to the response by
+`PropagateRequestIdLayer`). Two requests sent without the header get
+different ids.
+
+The header is present on error responses as well as successful ones; for
+example, a structured `404` error body also carries the same value as
+`error.request_id`. Quote the id when reporting a problem so the request
+can be correlated server-side. This behaviour is covered by
+`tests/request_id_test.rs` (generated id, echoed client id, distinct ids
+per request, and the error-response case).
+
 ## Timestamps
 
 Every timestamp field is returned twice: the original integer epoch (seconds since the Unix epoch, kept for backward compatibility) and an ISO-8601 companion named `<field>_iso`. The companion is always UTC and ends with a `Z` suffix, so it can be announced directly by screen readers and parsed by clients without extra formatting.
