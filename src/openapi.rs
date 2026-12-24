@@ -1,12 +1,31 @@
-use axum::response::Json;
+use std::sync::OnceLock;
+
+use axum::http::header;
+use axum::response::IntoResponse;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 struct SecurityAddon;
 
+/// The OpenAPI document is static for the lifetime of the process, so it is
+/// generated and serialized exactly once (on first request) and the cached
+/// bytes are served for every later request instead of regenerating the
+/// whole document per request.
+fn cached_openapi_json() -> &'static str {
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED.get_or_init(|| {
+        ApiDoc::openapi()
+            .to_json()
+            .expect("OpenAPI document must serialize to JSON")
+    })
+}
+
 #[utoipa::path(get, path = "/api/v1/openapi.json", responses((status = 200, description = "OpenAPI 3.1 specification", content_type = "application/json")))]
-pub async fn openapi_document() -> Json<utoipa::openapi::OpenApi> {
-    Json(ApiDoc::openapi())
+pub async fn openapi_document() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        cached_openapi_json(),
+    )
 }
 
 impl Modify for SecurityAddon {
@@ -114,3 +133,26 @@ impl Modify for SecurityAddon {
     modifiers(&SecurityAddon)
 )]
 pub struct ApiDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn openapi_json_is_cached_and_identical_across_calls() {
+        let first = cached_openapi_json();
+        let second = cached_openapi_json();
+        // Same allocation: the document is generated once, not per request.
+        assert!(std::ptr::eq(first, second));
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn cached_openapi_json_matches_freshly_generated_document() {
+        let cached: serde_json::Value = serde_json::from_str(cached_openapi_json()).unwrap();
+        let fresh: serde_json::Value =
+            serde_json::from_str(&ApiDoc::openapi().to_json().unwrap()).unwrap();
+        assert_eq!(cached, fresh);
+        assert!(cached["paths"].get("/api/v1/openapi.json").is_some());
+    }
+}
