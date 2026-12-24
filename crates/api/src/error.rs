@@ -114,6 +114,12 @@ impl From<anyhow::Error> for ApiError {
     }
 }
 
+/// Router fallback: answers requests that match no route with the same JSON
+/// envelope as every other error, instead of a body clients cannot parse.
+pub async fn route_not_found() -> ApiError {
+    ApiError::NotFound("The requested route does not exist".to_string())
+}
+
 /// Helper to build a JSON error response directly.
 pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response {
     let body = json!({
