@@ -78,13 +78,22 @@ which point the gap closes with no change to the property list.
 
 ## How to run
 
-Kani is **not** run in CI. The proofs are a manual verification step: run them
-locally before touching the fixed-point prototypes or their harnesses.
+There is no `make` target for the proofs; run Kani directly from the repository
+root. It needs Kani installed first, which the normal Rust toolchain does not
+include:
 
 ```bash
 # Install (once): https://model-checking.github.io/kani/install-guide.html
+cargo install --locked kani-verifier
+cargo kani setup
+
+# Run every harness
 cargo kani
 ```
+
+The [Kani workflow](../.github/workflows/kani.yml) runs the same proofs on pull
+requests, on pushes to `main` and nightly. Run them locally before changing the
+fixed-point prototypes or their harnesses.
 
 A normal `cargo test` / `cargo clippy` never compiles the harnesses: the
 module is gated behind `#[cfg(kani)]`, so the tests remain fast.
