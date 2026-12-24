@@ -333,3 +333,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
+
+<!-- handsoff-issue-600 -->
+- #600: Indexer backfill logs nothing when it skips a malformed block
