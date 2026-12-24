@@ -35,11 +35,23 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
-            - name: ZENITH_BIND_ADDRESS
+- name: ZENITH_BIND_ADDRESS
               value: "0.0.0.0:{{ .Values.service.port }}"
+            - name: APP_ROLE
+              value: api
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenith-backend.runtimeSecretName" . }}
+                  key: {{ .Values.database.urlKey }}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenith-backend.runtimeSecretName" . }}
+                  key: {{ .Values.redis.urlKey }}
             {{- include "zenith-backend.env" . | nindent 12 }}
           {{- if .Values.persistence.enabled }}
           volumeMounts:
