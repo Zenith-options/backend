@@ -333,3 +333,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
+
+<!-- handsoff-issue-585 -->
+- #585: Stop the indexer from re-fetching the same block header for every event in a batch
