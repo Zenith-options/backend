@@ -1,15 +1,15 @@
-# Makefile additions - Issue #361
-# Add this to the main Makefile
+# Docker Compose targets, included by the main Makefile (which defines
+# check-docker).
 
-.PHONY: compose-up compose-down compose-reset
+.PHONY: compose-up compose-down compose-reset compose-logs compose-ps
 
-compose-up:
+compose-up: check-docker
 	docker compose -f deploy/docker-compose.yml up -d
 
-compose-down:
+compose-down: check-docker
 	docker compose -f deploy/docker-compose.yml down
 
-compose-reset:
+compose-reset: check-docker
 	@echo "Resetting Docker Compose stack..."
 	@echo "⚠️  WARNING: This will delete all local data in volumes (database, etc.)"
 	docker compose -f deploy/docker-compose.yml down -v
@@ -22,8 +22,8 @@ compose-reset:
 	@echo "  - Postgres: localhost:5432"
 
 # Local development helper
-compose-logs:
+compose-logs: check-docker
 	docker compose -f deploy/docker-compose.yml logs -f
 
-compose-ps:
+compose-ps: check-docker
 	docker compose -f deploy/docker-compose.yml ps

@@ -1,6 +1,6 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use zenith_backend::settlement_saga::SettlementSaga;
+use zenith_backend::settlement_saga::{SettlementSaga, SubmissionStatus};
 fuzz_target!(|steps: Vec<u8>| {
     let mut saga = SettlementSaga::new("fuzz".into(), "key".into());
     for step in steps {
@@ -13,5 +13,5 @@ fuzz_target!(|steps: Vec<u8>| {
     let mut timeout_saga = SettlementSaga::new("fuzz-timeout".into(), "key".into());
     let hash = "timeout-hash".to_string();
     let _ = timeout_saga.mark_timed_out(0, hash.clone());
-    let _ = timeout_saga.reconcile(0, &hash, true);
+    let _ = timeout_saga.reconcile(0, &hash, SubmissionStatus::Confirmed { ledger: 1 });
 });
