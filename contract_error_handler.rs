@@ -1,51 +1,62 @@
 // src/chain/error_handler.rs - Issue #354
 // Preserve contract error codes and diagnostic events
 
-use soroban_sdk::ScError;
+use soroban_sdk::xdr::{ScError, ScErrorCode};
+
+/// Catalogue code and message for failures with no more specific mapping.
+const UNKNOWN: (&str, &str) = ("UNKNOWN", "An error occurred");
 
 #[derive(Debug, Clone)]
 pub struct ContractErrorInfo {
-    pub error_code: u32,
+    /// Stable code from `docs/error-codes.json`.
+    pub code: &'static str,
+    /// User-facing message. Never contains host internals.
     pub message: String,
+    /// Number the contract itself raised, for `ScError::Contract` failures.
+    pub contract_code: Option<u32>,
     pub diagnostic_events: Vec<String>,
 }
 
-/// Map a known contract error code to a distinct, user-facing message.
-/// Unknown codes fall back to the generic message.
-pub fn message_for_error_code(error_code: u32) -> &'static str {
-    match error_code {
-        1 => "Contract invocation timed out",
-        2 => "Contract execution trapped in the VM",
-        3 => "Contract action was invalid",
-        400 => "Invalid contract arguments",
-        500 => "An error occurred",
-        _ => "An error occurred",
+/// Map a Soroban failure to its catalogue code and user-facing message.
+///
+/// `ScError::Contract` numbers are only meaningful for the contract that raised
+/// them (the options and oracle contracts both start at 1), so they keep the
+/// generic message and are exposed through `ContractErrorInfo::contract_code`.
+fn describe(error: &ScError) -> (&'static str, &'static str) {
+    match error {
+        // The host failed, not the caller's request.
+        ScError::Auth(ScErrorCode::InternalError) | ScError::Value(ScErrorCode::InternalError) => {
+            UNKNOWN
+        }
+        ScError::Auth(_) => (
+            "AUTH_FAILURE",
+            "The contract authorization is missing, invalid, or expired",
+        ),
+        ScError::Value(_) => ("INVALID_REQUEST", "The contract rejected an argument"),
+        // Raised when the contract instance or its code is not on the ledger.
+        ScError::Storage(ScErrorCode::MissingValue) => (
+            "CONTRACT_NOT_FOUND",
+            "The contract does not exist or is not deployed",
+        ),
+        ScError::Budget(ScErrorCode::ExceededLimit) => (
+            "BUDGET_EXCEEDED",
+            "The contract call exceeds the network resource budget",
+        ),
+        _ => UNKNOWN,
     }
 }
 
-pub fn extract_contract_error(error: &soroban_sdk::Error) -> ContractErrorInfo {
-    let (error_code, raw_message) = match error {
-        soroban_sdk::Error::InvokeHostFunction(err) => {
-            let code = match err {
-                soroban_sdk::InvokeHostFunctionError::TimeoutInvokeHostFunction => 1,
-                soroban_sdk::InvokeHostFunctionError::TrappedVmError => 2,
-                soroban_sdk::InvokeHostFunctionError::InvalidAction => 3,
-                _ => 500,
-            };
-            (code, format!("Contract invocation failed: {:?}", err))
-        }
-        soroban_sdk::Error::ConversionError(_) => (400, "Invalid contract arguments".to_string()),
-        soroban_sdk::Error::UnknownError(_) => (500, "Unknown contract error".to_string()),
-        _ => (500, "Internal error".to_string()),
-    };
-
-    // Safe message - don't leak internal host function names
-    let safe_message = message_for_error_code(error_code).to_string();
+pub fn extract_contract_error(error: &ScError) -> ContractErrorInfo {
+    let (code, message) = describe(error);
 
     ContractErrorInfo {
-        error_code,
-        message: safe_message,
-        diagnostic_events: vec![],  // Populated from debug logs
+        code,
+        message: message.to_string(),
+        contract_code: match error {
+            ScError::Contract(number) => Some(*number),
+            _ => None,
+        },
+        diagnostic_events: vec![], // Populated from debug logs
     }
 }
 
@@ -62,9 +73,9 @@ pub async fn invoke_contract_with_error_handling(
 
             // Log diagnostic events at debug level for operators
             log::debug!(
-                "Contract invocation failed - Code: {}, Message: {}",
-                error_info.error_code,
-                error_info.message
+                "Contract invocation failed - Code: {}, Error: {:?}",
+                error_info.code,
+                e
             );
 
             Err(error_info)
@@ -77,19 +88,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn known_codes_map_to_distinct_messages() {
-        let codes = [1u32, 2, 3, 400, 500];
-        let mut messages = std::collections::HashSet::new();
-        for code in codes {
-            let msg = message_for_error_code(code);
-            assert!(!msg.is_empty());
-            messages.insert(msg);
+    fn mapped_variants_have_distinct_catalogue_codes_and_messages() {
+        let cases = [
+            (ScError::Auth(ScErrorCode::InvalidAction), "AUTH_FAILURE"),
+            (ScError::Value(ScErrorCode::InvalidInput), "INVALID_REQUEST"),
+            (
+                ScError::Storage(ScErrorCode::MissingValue),
+                "CONTRACT_NOT_FOUND",
+            ),
+            (
+                ScError::Budget(ScErrorCode::ExceededLimit),
+                "BUDGET_EXCEEDED",
+            ),
+        ];
+
+        let catalogue = include_str!("docs/error-codes.json");
+        let mut messages = std::collections::HashSet::from([UNKNOWN.1.to_string()]);
+        for (error, code) in cases {
+            let info = extract_contract_error(&error);
+            assert_eq!(info.code, code, "{error:?}");
+            assert!(
+                catalogue.contains(&format!("\"code\":\"{code}\"")),
+                "{code} is not in the catalogue"
+            );
+            assert!(messages.insert(info.message), "duplicate message: {code}");
         }
-        assert_eq!(messages.len(), codes.len());
     }
 
     #[test]
-    fn unknown_code_uses_generic_fallback() {
-        assert_eq!(message_for_error_code(9999), "An error occurred");
+    fn unmapped_variants_use_the_generic_fallback() {
+        for error in [
+            ScError::WasmVm(ScErrorCode::InvalidAction),
+            ScError::Storage(ScErrorCode::InternalError),
+            ScError::Auth(ScErrorCode::InternalError),
+            ScError::Value(ScErrorCode::InternalError),
+        ] {
+            let info = extract_contract_error(&error);
+            assert_eq!((info.code, info.message.as_str()), UNKNOWN, "{error:?}");
+            assert_eq!(info.contract_code, None);
+        }
+    }
+
+    #[test]
+    fn contract_errors_keep_their_number() {
+        let info = extract_contract_error(&ScError::Contract(13));
+        assert_eq!((info.code, info.message.as_str()), UNKNOWN);
+        assert_eq!(info.contract_code, Some(13));
     }
 }
