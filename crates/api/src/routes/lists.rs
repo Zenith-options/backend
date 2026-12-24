@@ -17,6 +17,8 @@ const CORRELATION_ID_HEADER: &str = "x-correlation-id";
 pub struct ListQuery {
     pub cursor: Option<String>,
     pub limit: Option<i64>,
+    #[serde(default)]
+    pub include_total: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,6 +46,7 @@ impl ListCursor {
 pub struct ListResponse<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
 }
 
@@ -94,16 +97,20 @@ async fn list_items(
             status
         })?;
 
-    let total = match cursor_total {
-        Some(total) => Some(total),
-        None => Some(
-            count_items(&state.pool, list_id)
-                .await
-                .map_err(|status| {
-                    tracing::error!(correlation_id = %correlation_id, list_id = %list_id, "failed to count list items");
-                    status
-                })?,
-        ),
+    let total = if query.include_total {
+        match cursor_total {
+            Some(total) => Some(total),
+            None => Some(
+                count_items(&state.pool, list_id)
+                    .await
+                    .map_err(|status| {
+                        tracing::error!(correlation_id = %correlation_id, list_id = %list_id, "failed to count list items");
+                        status
+                    })?,
+            ),
+        }
+    } else {
+        None
     };
 
     let next_cursor = items.last().map(|item| {
