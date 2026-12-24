@@ -27,6 +27,10 @@ pub struct BackfillSummary {
     pub skipped: usize,
 }
 
+/// Upper bound on the batch size so a single RPC request cannot exceed the
+/// node's response limit.
+pub const MAX_BACKFILL_BATCH_SIZE: usize = 1000;
+
 /// Streams blocks in `[from, to]` to the store in bounded batches.
 ///
 /// Returns a summary of the run. On error the caller can resume from the
@@ -38,8 +42,10 @@ pub async fn run_backfill(
     store: Arc<dyn BlockStore>,
     from: BlockHeight,
     to: BlockHeight,
-) -> Result<BackfillSummary> {
-    let batch_size = config.backfill_batch_size.max(1);
+) -> Result<Option<BlockHeight>> {
+    let batch_size = config
+        .backfill_batch_size
+        .clamp(1, MAX_BACKFILL_BATCH_SIZE);
     info!(
         from = from.0,
         to = to.0,
@@ -93,36 +99,15 @@ pub async fn run_backfill(
     })
 }
 
-/// Fetches the blocks for an inclusive range. Kept separate so the batching
-/// loop stays free of source-specific details.
-///
-/// Per-block parse failures are logged and skipped; transport errors abort.
-async fn fetch_range(
-    from: BlockHeight,
-    to: BlockHeight,
-    skipped: &mut usize,
-) -> Result<Vec<Block>> {
-    let mut blocks = Vec::with_capacity((to.0.saturating_sub(from.0) + 1) as usize);
-    let mut height = from;
-    while height <= to {
-        match fetch_block(height).await {
-            Ok(block) => blocks.push(block),
-            Err(err) if is_parse_error(&err) => {
-                warn!(height = height.0, error = %err, "skipping malformed block");
-                *skipped += 1;
-            }
-            Err(err) => return Err(err),
-        }
-        height = BlockHeight(height.0.saturating_add(1));
-    }
-    Ok(blocks)
-}
-
-/// Fetches a single block from the upstream source.
-async fn fetch_block(height: BlockHeight) -> Result<Block> {
-    crate::source::fetch_block(height)
+/// Fetches the blocks for an inclusive range in a single batched request.
+/// Kept separate so the batching loop stays free of source-specific details.
+async fn fetch_range(from: BlockHeight, to: BlockHeight) -> Result<Vec<Block>> {
+    let mut blocks = crate::source::fetch_blocks(from, to)
         .await
-        .with_context(|| format!("fetching block {}", height.0))
+        .with_context(|| format!("fetching blocks {}..={}", from.0, to.0))?;
+    // Ensure ascending order regardless of how the source returns the batch.
+    blocks.sort_by_key(|b| b.height.0);
+    Ok(blocks)
 }
 
 /// Returns true when the error represents a per-block parse failure that can be

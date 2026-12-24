@@ -46,6 +46,13 @@ help:
 				printf "\nWARNING: targets missing a ## comment:%s\n", undoc; \
 			} \
 		}' $(MAKEFILE_LIST)
+	@echo "Available targets:"
+	@echo "  help               Show this help message"
+	@echo "  duckdb-demo        Query analytics exports with DuckDB"
+	@echo "  chain-local-up     Start the local Soroban chain"
+	@echo "  chain-local-down   Stop the local Soroban chain"
+	@echo "  chain-local-deploy Deploy contracts to the local Soroban chain"
+	@echo "  compose-reset      Reset the local compose stack (wipes local volumes)"
 
 chain-local-up:
 	docker compose -f deploy/soroban-local.yml up -d --wait

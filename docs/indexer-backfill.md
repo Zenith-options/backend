@@ -75,6 +75,20 @@ Only parse failures are skippable. A transport error (RPC unavailable, timeout)
 or a database error still aborts the run — those indicate the environment is
 broken and continuing would only produce more failures.
 
+### Batched block fetching
+
+Rather than issuing one RPC call per block, the backfill fetches blocks in
+bounded batches of `ZENITH_INDEXER_BATCH_SIZE` blocks (100 by default). The
+batch size is capped at `ZENITH_INDEXER_MAX_BATCH_SIZE` (500) so a single
+request cannot exceed the RPC node's response limit; values above the cap are
+clamped down to it.
+
+Blocks within a batch are still processed in ascending ledger order, and the
+backfill cursor is advanced only after the entire batch has been processed.
+If a batch fails partway through, the cursor remains at the last fully
+processed block — the previous batch boundary — so the next run resumes from
+there without skipping or duplicating work.
+
 ## Progress reporting
 
 A backfill can run for a long time, so `BackfillRunner::run` emits a periodic
@@ -88,9 +102,12 @@ backfill progress: blocks=1200 height=4821000 elapsed=30.0s
 
 A line is emitted every `ZENITH_INDEXER_PROGRESS_INTERVAL_MS` milliseconds
 (30 000 by default) and after every `ZENITH_INDEXER_PROGRESS_BLOCKS` blocks
-(1 000 by default), whichever comes first. Progress reporting is purely
-observational: it does not change the batching, ordering or projection of the
-replay, and it stops as soon as the run finishes.
+(1 000 by default), whichever comes first. Because blocks are fetched in
+batches, progress is reported at batch boundaries: the `blocks` count jumps
+by up to `ZENITH_INDEXER_BATCH_SIZE` at a time rather than incrementing one
+block at a time. Progress reporting is purely observational: it does not
+change the batching, ordering or projection of the replay, and it stops as
+soon as the run finishes.
 
 ## The retention limitation
 
