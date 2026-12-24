@@ -170,3 +170,36 @@ async fn count_items(pool: &PgPool, list_id: Uuid) -> Result<i64, StatusCode> {
 
     Ok(total)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_response_total_is_json_number_for_counted_and_uncounted_paths() {
+        let counted = ListResponse {
+            items: Vec::<ListItem>::new(),
+            next_cursor: None,
+            total: Some(42),
+        };
+        let counted_json = serde_json::to_value(&counted).expect("serialization cannot fail");
+        assert!(
+            counted_json["total"].is_number(),
+            "counted path total must serialize as a JSON number, got {}",
+            counted_json["total"]
+        );
+        assert_eq!(counted_json["total"], serde_json::json!(42));
+
+        let uncounted = ListResponse {
+            items: Vec::<ListItem>::new(),
+            next_cursor: None,
+            total: None,
+        };
+        let uncounted_json = serde_json::to_value(&uncounted).expect("serialization cannot fail");
+        assert!(
+            uncounted_json["total"].is_null() || uncounted_json["total"].is_number(),
+            "uncounted path total must not serialize as a string, got {}",
+            uncounted_json["total"]
+        );
+    }
+}
