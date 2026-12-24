@@ -1,5 +1,5 @@
 use axum::{
-    http::{header::HeaderName, HeaderValue, StatusCode},
+http::{header::HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -11,6 +11,19 @@ use std::fmt;
 /// API version header name and value promised by `docs/api-versioning-policy.md`.
 pub const API_VERSION_HEADER: &str = "x-api-version";
 pub const API_VERSION: &str = "v1";
+
+/// API version header name and value promised by `docs/api-versioning-policy.md`.
+pub const API_VERSION_HEADER: &str = "x-api-version";
+pub const API_VERSION: &str = "v1";
+
+/// Attach the API version header to a response.
+pub fn with_api_version(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        HeaderName::from_static(API_VERSION_HEADER),
+        HeaderValue::from_static(API_VERSION),
+    );
+    response
+}
 
 /// Structured error body returned for all error responses.
 #[derive(Debug, Serialize)]
@@ -121,12 +134,7 @@ impl IntoResponse for ApiError {
                 fields: self.fields(),
             },
         };
-        let mut response = (status, Json(body)).into_response();
-        response.headers_mut().insert(
-            HeaderName::from_static(API_VERSION_HEADER),
-            HeaderValue::from_static(API_VERSION),
-        );
-        response
+with_api_version((status, Json(body)).into_response())
     }
 }
 
@@ -164,12 +172,7 @@ pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response
             "message": message,
         }
     });
-    let mut response = (status, Json(body)).into_response();
-    response.headers_mut().insert(
-        HeaderName::from_static(API_VERSION_HEADER),
-        HeaderValue::from_static(API_VERSION),
-    );
-    response
+with_api_version((status, Json(body)).into_response())
 }
 
 /// Validate a payoff series request before any series computation.

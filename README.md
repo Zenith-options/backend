@@ -345,3 +345,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-535 -->
 - #535: Statement download has no focus target after the response, so keyboard users lose their place
+
+<!-- handsoff-issue-520 -->
+- #520: OpenAPI spec omits the `limit`/`cursor` query parameters that list endpoints actually accept
