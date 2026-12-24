@@ -43,6 +43,42 @@ async fn nonce_rejects_malformed_wallet_address() {
 }
 
 #[tokio::test]
+async fn padded_wallet_address_signs_in_as_the_clean_address() {
+    use data_encoding::BASE64;
+    use ed25519_dalek::{Signer, SigningKey};
+    use rand::RngCore;
+
+    let app = TestApp::spawn().await;
+    let mut seed = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut seed);
+    let signing_key = SigningKey::from_bytes(&seed);
+    let address =
+        zenith_backend::strkey::encode_stellar_public_key(signing_key.verifying_key().as_bytes());
+
+    // Pad differently on each call: both must resolve to the clean address.
+    let (status, nonce_resp) = app
+        .post(
+            "/api/v1/auth/nonce",
+            serde_json::json!({ "wallet_address": format!("  {address}") }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let message = nonce_resp["message"].as_str().unwrap();
+    let signature = BASE64.encode(&signing_key.sign(message.as_bytes()).to_bytes());
+
+    let (status, body) = app
+        .post(
+            "/api/v1/auth/verify",
+            serde_json::json!({
+                "wallet_address": format!("{address}\n"), "message": message, "signature": signature
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["wallet_address"], address);
+}
+
+#[tokio::test]
 async fn verify_rejects_a_replayed_nonce() {
     use data_encoding::BASE64;
     use ed25519_dalek::{Signer, SigningKey};

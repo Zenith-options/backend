@@ -25,15 +25,16 @@ You must run all `cargo fuzz` commands from the **workspace root**
 | Target | What it fuzzes | Key properties asserted |
 |---|---|---|
 | `strkey_decode` | `decode_stellar_public_key` and `encode_stellar_public_key` | Never panics; encode→decode round-trip is identity; result always starts with `G` |
-| `auth_nonce_message` | Wallet-address validation path in the nonce endpoint | Never panics on any UTF-8 input; valid addresses round-trip |
+| `auth_nonce_message` | Wallet-address validation path in the nonce endpoint | Never panics on any UTF-8 input; valid addresses round-trip; padded addresses build the same message as clean ones; blank addresses are rejected |
 | `auth_verify_request` | Signature verification: base64 decode, ed25519 key construction, `verify_strict` | Never panics on any byte sequence |
 | `black_scholes` | `black_scholes()` pricing over the full f32-range input space | Finite output; premium ≥ 0; time_value ≥ 0; delta in [0,1]/[-1,0]; gamma/vega ≥ 0; put-call parity within 1e-4 × spot |
 | `implied_vol` | `implied_vol()` Newton-Raphson solver | Never panics; `Some(iv)` is finite and positive; round-trip via BS within 1e-3 |
-| `payoff_series` | `combined_pnl`, `combined_payoff_series`, `net_premium` | Series length = steps+1; every point matches direct `combined_pnl`; long+short twin nets to ~0 |
-| `json_open_position` | JSON deserialization of `OpenPositionRequest` and `RollPositionRequest` | Never panics; all f64 fields are finite when deserialization succeeds |
+| `payoff_series` | `combined_pnl`, `combined_payoff_series`, `net_premium` | Series length = steps+1 (1 for a zero-width range); every point matches direct `combined_pnl`; long+short twin nets to ~0 |
+| `json_open_position` | JSON deserialization of `OpenPositionRequest` and `RollPositionRequest` | Never panics; all f64 fields are finite when deserialization succeeds; past expiries are rejected |
 | `json_payoff_request` | JSON deserialization of `PayoffRequest` (variable-length `legs` array) | Never panics; runs math on valid inputs |
 | `json_alert_request` | JSON deserialization of `CreateAlertRequest`, `AddWatchlistRequest`, `NonceRequest`, `VerifyRequest` | Never panics |
-| `cursor_query` | URL-encoded `limit`/`offset` query-string decoding for list endpoints | Never panics; limits below 1 rejected, accepted limit always ∈ [1, 200]; offset always ≥ 0 |
+| `cursor_query` | URL-encoded `limit`/`offset` query-string decoding for list endpoints | Never panics; limits below 1 rejected, accepted limit always ∈ [1, 200]; clamped limit always ∈ [1, 200]; offset always ≥ 0 |
+| `settlement_price` | `validate_price` and `determine` | Only finite, strictly positive prices are accepted; a window containing a non-positive price never settles |
 
 ---
 

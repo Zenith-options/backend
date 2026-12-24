@@ -51,6 +51,14 @@ fuzz_target!(|data: &[u8]| {
         );
         assert!(req.expiry_days.is_finite());
         assert!(req.contracts.is_finite());
+
+        // A leg is rejected exactly when its expiry falls before ledger time.
+        let now = 1_800_000_000_i64;
+        let expiry = now.saturating_add((req.expiry_days * 86_400.0) as i64);
+        assert_eq!(
+            zenith_backend::expiry::validate_leg_expiry(expiry, now).is_err(),
+            expiry < now
+        );
     }
 
     // 2. RollPositionRequest — same treatment

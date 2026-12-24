@@ -142,7 +142,7 @@ impl fmt::Display for SeriesError {
                 status.as_str()
             ),
             SeriesError::InvalidSettlementPrice => {
-                write!(f, "settlement price must be finite and non-negative")
+                write!(f, "settlement price must be finite and greater than zero")
             }
             SeriesError::Db(e) => write!(f, "database error: {e}"),
         }
@@ -567,7 +567,7 @@ pub fn settle_series_early(
     id: i64,
     settlement_price: f64,
 ) -> Result<OptionSeries, SeriesError> {
-    if !settlement_price.is_finite() || settlement_price <= 0.0 {
+if crate::settlement_price::validate_price(settlement_price).is_err() {
         return Err(SeriesError::InvalidSettlementPrice);
     }
     let changed = conn.execute(

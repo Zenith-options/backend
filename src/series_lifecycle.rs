@@ -108,12 +108,7 @@ pub async fn settle_series_early(
     AppJson(request): AppJson<EarlySettlementRequest>,
 ) -> Result<StatusCode, AppError> {
     require_operator(&headers)?;
-    if !request.settlement_price.is_finite() || request.settlement_price <= 0.0 {
-        return Err(AppError::validation(
-            "settlement_price",
-            "must be finite and greater than zero",
-        ));
-    }
+crate::settlement_price::validate_price(request.settlement_price)?;
     if request.path_high.is_some_and(|v| !v.is_finite())
         || request.path_low.is_some_and(|v| !v.is_finite())
     {
