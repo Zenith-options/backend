@@ -44,6 +44,44 @@ pub enum CursorError {
     InvalidPayload,
 }
 
+/// Accepted values for the `sort` query parameter on `GET /positions`.
+///
+/// The default ordering is `created_at` descending (newest first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PositionSort {
+    #[default]
+    CreatedAt,
+    UpdatedAt,
+    Size,
+}
+
+impl PositionSort {
+    /// Parse a `sort` query value, rejecting anything outside the documented enum.
+    pub fn parse(raw: &str) -> Result<Self, PositionSortError> {
+        match raw {
+            "created_at" => Ok(Self::CreatedAt),
+            "updated_at" => Ok(Self::UpdatedAt),
+            "size" => Ok(Self::Size),
+            other => Err(PositionSortError::Unsupported(other.to_string())),
+        }
+    }
+
+    /// SQL `ORDER BY` clause matching this sort value.
+    pub fn order_by(self) -> &'static str {
+        match self {
+            Self::CreatedAt => "created_at DESC",
+            Self::UpdatedAt => "updated_at DESC",
+            Self::Size => "size DESC",
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PositionSortError {
+    #[error("unsupported sort value: {0}")]
+    Unsupported(String),
+}
+
 /// Resolve the total for a paginated response.
 ///
 /// If the incoming cursor already carries a total, reuse it and skip the

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// totals were embedded in the cursor will decode with `total: None` and
 /// callers should fall back to running the count query.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ListCursor {
     pub offset: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
