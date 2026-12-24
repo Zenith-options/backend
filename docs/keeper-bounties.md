@@ -10,6 +10,39 @@ Accrual is accepted only when the corresponding `keeper_job_executions` row
 has status `completed`. The job-type schedule is owned by the keeper runner
 configuration and is supplied when the runner records a completed job.
 
+## Payout amount
+
+There is no payout formula in the keeper bounty worker. `accrue` in
+`src/keeper/bounty.rs` receives `amount_stroops` from its caller: the
+job-type schedule is owned by the keeper runner configuration and is
+supplied when the runner records a completed job. Neither
+`src/keeper/bounty.rs` nor `migrations/0012_keeper_bounties.sql` defines a
+multiplier, a percentage, a scheduled minimum, a maximum cap, or a rounding
+rule, so contributors must not quote one from this document.
+
+The only amount bound the code and schema enforce is positivity:
+`amount_stroops` must be greater than zero (`BountyError::InvalidAmount`
+otherwise, mirrored by `CHECK (amount_stroops > 0)`), so the smallest
+accrual that can be recorded is 1 stroop and no upper cap is defined in
+either place. Empty job ids, task names, and keeper wallets are rejected,
+accrual is accepted only for a `keeper_job_executions` row with status
+`completed`, and the schema restricts `task_name` to `expiry_settlement`,
+`oracle_submission`, and `liquidation`. Amounts are integer stroops
+(1 XLM = 10^7 stroops), so there is no fractional rounding step.
+
+Balances are derived from the ledger rows for the wallet:
+`accrued_stroops` is the sum of all rows, `paid_stroops` is the sum of rows
+with status `paid`, and `claimable_stroops` is
+`accrued_stroops - paid_stroops`. A row in `paying` status therefore still
+counts towards the claimable balance until it transitions to `paid`.
+
+Worked example: a completed `expiry_settlement` job accrued at
+250,000 stroops (0.025 XLM) records one row for 250,000 stroops. Retrying
+the same `job_id` inserts nothing (`ON CONFLICT(job_id) DO NOTHING`), so
+the balance is unchanged. If that wallet's rows total 400,000 stroops
+accrued with 150,000 stroops already `paid`, the accounting endpoint
+reports `claimable_stroops = 400,000 - 150,000 = 250,000`.
+
 The current chain submission boundary does not construct or sign Stellar
 payments. Accordingly, this change does not mark any bounty paid or treat an
 unverified transaction hash as payment. A chain-backed payout executor must
