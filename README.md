@@ -336,3 +336,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-585 -->
 - #585: Stop the indexer from re-fetching the same block header for every event in a batch
+
+<!-- handsoff-issue-587 -->
+- #587: Stream settlement statement rows instead of buffering the whole result set
