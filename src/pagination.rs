@@ -112,6 +112,21 @@ pub fn normalize_limit(limit: Option<u32>) -> u32 {
     }
 }
 
+/// Resolve the `limit` of a list endpoint.
+///
+/// Values below 1 are rejected with a 400 `INVALID_PAGINATION` before any
+/// query runs. Values above `max` are still capped, not rejected.
+pub fn validate_limit(limit: Option<i64>, default: i64, max: i64) -> Result<i64, ApiError> {
+    match limit {
+        None => Ok(default),
+        Some(n) if n < 1 => Err(ApiError::coded_bad_request(
+            "INVALID_PAGINATION",
+            "limit must be at least 1",
+        )),
+        Some(n) => Ok(n.min(max)),
+    }
+}
+
 /// Validate a caller-supplied `offset`.
 ///
 /// A negative offset is a client bug, so it is rejected with a 400 validation
@@ -216,6 +231,23 @@ mod tests {
     }
 
     #[test]
+    fn validate_limit_rejects_values_below_one() {
+        for limit in [0, -1, i64::MIN] {
+            let err = validate_limit(Some(limit), 50, 200).unwrap_err();
+            assert_eq!(err.status, 400);
+            assert_eq!(err.code.as_deref(), Some("INVALID_PAGINATION"));
+        }
+    }
+
+    #[test]
+    fn validate_limit_defaults_and_caps() {
+        assert_eq!(validate_limit(None, 50, 200).unwrap(), 50);
+        assert_eq!(validate_limit(Some(1), 50, 200).unwrap(), 1);
+        assert_eq!(validate_limit(Some(200), 50, 200).unwrap(), 200);
+        assert_eq!(validate_limit(Some(i64::MAX), 50, 200).unwrap(), 200);
+    }
+
+    #[test]
     fn accepts_zero_and_positive_offsets() {
         assert_eq!(normalize_offset(None).unwrap(), 0);
         assert_eq!(normalize_offset(Some(0)).unwrap(), 0);
@@ -225,6 +257,6 @@ mod tests {
     #[test]
     fn rejects_negative_offsets() {
         let err = normalize_offset(Some(-1)).unwrap_err();
-        assert_eq!(err.status(), 400);
+        assert_eq!(err.status, 400);
     }
 }

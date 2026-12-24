@@ -14,7 +14,7 @@
 
 import { mapValues } from '../runtime';
 /**
- * 
+ * Replacement strike and expiry. The underlying, option type, side and size carry over from the rolled position.
  * @export
  * @interface RollRequest
  */
@@ -24,21 +24,21 @@ export interface RollRequest {
      * @type {number}
      * @memberof RollRequest
      */
-    strike: number;
+    newStrike: number;
     /**
      * 
      * @type {number}
      * @memberof RollRequest
      */
-    expiryDays: number;
+    newExpiryDays: number;
 }
 
 /**
  * Check if a given object implements the RollRequest interface.
  */
 export function instanceOfRollRequest(value: object): value is RollRequest {
-    if (!('strike' in value) || value['strike'] === undefined) return false;
-    if (!('expiryDays' in value) || value['expiryDays'] === undefined) return false;
+    if (!('newStrike' in value) || value['newStrike'] === undefined) return false;
+    if (!('newExpiryDays' in value) || value['newExpiryDays'] === undefined) return false;
     return true;
 }
 
@@ -52,8 +52,8 @@ export function RollRequestFromJSONTyped(json: any, ignoreDiscriminator: boolean
     }
     return {
         
-        'strike': json['strike'],
-        'expiryDays': json['expiry_days'],
+        'newStrike': json['new_strike'],
+        'newExpiryDays': json['new_expiry_days'],
     };
 }
 
@@ -68,8 +68,8 @@ export function RollRequestToJSONTyped(value?: RollRequest | null, ignoreDiscrim
 
     return {
         
-        'strike': value['strike'],
-        'expiry_days': value['expiryDays'],
+        'new_strike': value['newStrike'],
+        'new_expiry_days': value['newExpiryDays'],
     };
 }
 

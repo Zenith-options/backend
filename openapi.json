@@ -570,7 +570,8 @@
                 "integer",
                 "null"
               ],
-              "format": "int64"
+              "format": "int64",
+              "minimum": 1
             }
           },
           {
@@ -597,12 +598,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
+"400": {
+            "description": "Invalid pagination parameter",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -925,7 +926,8 @@
                 "integer",
                 "null"
               ],
-              "format": "int64"
+              "format": "int64",
+              "minimum": 1
             }
           },
           {
@@ -955,12 +957,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
+"400": {
+            "description": "Invalid pagination parameter",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1004,7 +1006,7 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OpenPositionRequest"
-              },
+},
               "examples": {
                 "call": {
                   "summary": "Open a long call",
@@ -1014,7 +1016,7 @@
                     "expiry_days": 30,
                     "option_type": "call",
                     "position_type": "long",
-                    "contracts": 10.0
+                    "contracts": 10
                   }
                 },
                 "put": {
@@ -1025,7 +1027,7 @@
                     "expiry_days": 90,
                     "option_type": "put",
                     "position_type": "short",
-                    "contracts": 1.0
+                    "contracts": 1
                   }
                 }
               }
@@ -1191,12 +1193,12 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RollPositionRequest"
-              },
+},
               "examples": {
                 "roll": {
                   "summary": "Roll to a new strike and expiry",
                   "value": {
-                    "new_strike": 110.0,
+                    "new_strike": 110,
                     "new_expiry_days": 60
                   }
                 }
@@ -2637,6 +2639,7 @@
               "null"
             ],
             "format": "int64",
+            "minimum": 1,
             "description": "Defaults to DEFAULT_LIST_LIMIT, capped at MAX_LIST_LIMIT regardless\nof what the caller asks for."
           },
           "offset": {

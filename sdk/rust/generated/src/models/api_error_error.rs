@@ -48,8 +48,12 @@ pub enum Code {
     InternalError,
     #[serde(rename = "INVALID_CREDENTIALS")]
     InvalidCredentials,
+    #[serde(rename = "INVALID_PAGINATION")]
+    InvalidPagination,
     #[serde(rename = "INVALID_REQUEST")]
     InvalidRequest,
+    #[serde(rename = "METHOD_NOT_ALLOWED")]
+    MethodNotAllowed,
     #[serde(rename = "NOT_FOUND")]
     NotFound,
     #[serde(rename = "RATE_LIMITED")]

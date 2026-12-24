@@ -957,6 +957,10 @@ pub fn build_router_with_market_maker(
         .merge(market_maker::routes(market_maker_state))
         .route("/api/v1/assets", get(chain::assets::list_assets))
         .route("/api/v1/assets/all", get(chain::assets::list_all_assets))
+        // Must follow every route: `method_not_allowed_fallback` only applies
+        // to routes that are already registered.
+        .fallback(error::route_not_found)
+        .method_not_allowed_fallback(error::method_not_allowed)
         .layer(PropagateRequestIdLayer::new(request_id_header()))
         .layer(axum::middleware::from_fn(
             api_version::negotiate_version,

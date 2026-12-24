@@ -42,3 +42,9 @@ A request over the rate limit gets a 429 response. The `Retry-After` header is a
   }
 }
 ```
+
+## Errors
+
+Errors are JSON, with a human-readable `error` and, where one applies, a `code` from [`error-codes.json`](./error-codes.json). This includes requests that match no route (404, `NOT_FOUND`) and unsupported methods on a known route (405, `METHOD_NOT_ALLOWED`):
+
+{ "error": "the requested route does not exist", "code": "NOT_FOUND" }

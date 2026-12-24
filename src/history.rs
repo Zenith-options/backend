@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::AuthUser;
 use crate::error::{db_error, AppError, AppQuery};
 use crate::models::Position;
-use crate::pagination::Cursor;
+use crate::pagination::{validate_limit, Cursor};
 use crate::positions::{DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
 use crate::AppState;
 
@@ -82,10 +82,7 @@ pub async fn get_history(
     AuthUser(wallet_address): AuthUser,
     AppQuery(q): AppQuery<HistoryQuery>,
 ) -> Result<Json<HistoryResponse>, AppError> {
-    let limit = q
-        .limit
-        .unwrap_or(DEFAULT_LIST_LIMIT)
-        .clamp(1, MAX_LIST_LIMIT);
+    let limit = validate_limit(q.limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)?;
 
     let include_all_epochs = matches!(q.epoch.as_deref(), Some("all"));
 

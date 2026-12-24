@@ -26,8 +26,10 @@ Do not hand-edit the generated sections of this file; edit `error-codes.json` an
 | `INSUFFICIENT_BALANCE` | 422 | The account balance or available collateral is insufficient. |
 | `INTERNAL_ERROR` | 500 | Unexpected server-side failure. |
 | `INVALID_CREDENTIALS` | 400, 401 | A supplied wallet address or signature credential is invalid. |
+| `INVALID_PAGINATION` | 400 | A pagination parameter (limit or offset) is non-integer or out of the accepted range. |
 | `INVALID_REQUEST` | 400 | The request is malformed or has invalid fields. |
-| `NOT_FOUND` | 404 | The requested resource does not exist or is not visible to this caller. |
+| `METHOD_NOT_ALLOWED` | 405 | The route exists but does not support the request method. |
+| `NOT_FOUND` | 404 | The requested resource or route does not exist, or is not visible to this caller. |
 | `RATE_LIMITED` | 429 | The caller exceeded the configured request rate. |
 | `SERVICE_UNAVAILABLE` | 503 | A required dependency is unavailable. |
 | `UNAUTHENTICATED` | 401 | Authentication is missing, invalid, expired, or failed. |

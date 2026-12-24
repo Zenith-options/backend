@@ -8,6 +8,7 @@ use crate::auth::AuthUser;
 use crate::collateral::collateral_required;
 use crate::error::{db_error, AppError, AppJson, AppQuery};
 use crate::models::{Account, Money, Position, Qty};
+use crate::pagination::validate_limit;
 use crate::{black_scholes, smile_vol, AppState, BSInputs, BSResult};
 
 pub async fn get_account(
@@ -43,7 +44,7 @@ pub struct ListPositionsQuery {
     /// Restrict to the legs of one multi-leg strategy — omit for everything.
     pub strategy_id: Option<String>,
     /// Defaults to DEFAULT_LIST_LIMIT, capped at MAX_LIST_LIMIT regardless
-    /// of what the caller asks for.
+    /// of what the caller asks for. Values below 1 are rejected with a 400.
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -59,10 +60,7 @@ pub async fn list_positions(
     AuthUser(wallet_address): AuthUser,
     AppQuery(q): AppQuery<ListPositionsQuery>,
 ) -> Result<(HeaderMap, Json<Vec<Position>>), AppError> {
-    let limit = q
-        .limit
-        .unwrap_or(DEFAULT_LIST_LIMIT)
-        .clamp(1, MAX_LIST_LIMIT);
+    let limit = validate_limit(q.limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)?;
     let offset = q.offset.unwrap_or(0).max(0);
 
     // `? IS NULL OR column = ?` lets one query handle all four

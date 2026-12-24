@@ -111,6 +111,28 @@ impl AppError {
 /// Kept so `crate::error::ApiError` imports keep compiling.
 pub type ApiError = AppError;
 
+/// Router fallback for paths no route matches, so clients get the usual JSON
+/// error body instead of axum's empty 404.
+pub async fn route_not_found() -> AppError {
+    AppError::coded(
+        StatusCode::NOT_FOUND,
+        "NOT_FOUND",
+        "the requested route does not exist",
+        None,
+    )
+}
+
+/// Router fallback for a known path called with an unsupported method. axum
+/// still adds the `Allow` header.
+pub async fn method_not_allowed() -> AppError {
+    AppError::coded(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "METHOD_NOT_ALLOWED",
+        "the method is not allowed for this route",
+        None,
+    )
+}
+
 impl From<StatusCode> for AppError {
     fn from(status: StatusCode) -> Self {
         let message = status.canonical_reason().unwrap_or("error").to_string();

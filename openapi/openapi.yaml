@@ -508,11 +508,13 @@ paths:
       parameters:
         - { name: status, in: query, schema: { type: string } }
         - { name: strategy_id, in: query, schema: { type: string } }
-        - { name: limit, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1 } }
         - { name: offset, in: query, schema: { type: integer } }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/ApiError"
   /api/v1/positions/open:
     post:
       operationId: openPositionV1
@@ -531,6 +533,8 @@ paths:
               put:
                 summary: Open a short put
                 value: { underlying: BTC, option_type: put, position_type: short, strike: 70000, expiry_days: 90, contracts: 1 }
+              call: { $ref: "#/components/examples/OpenCall" }
+              put: { $ref: "#/components/examples/OpenPut" }
       responses:
         "201":
           $ref: "#/components/responses/JsonOk"
@@ -544,11 +548,13 @@ paths:
       parameters:
         - { name: status, in: query, schema: { type: string } }
         - { name: strategy_id, in: query, schema: { type: string } }
-        - { name: limit, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1 } }
         - { name: offset, in: query, schema: { type: integer } }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/ApiError"
   /api/v2/positions/open:
     post:
       operationId: openPositionV2
@@ -567,6 +573,8 @@ paths:
               put:
                 summary: Open a short put
                 value: { underlying: BTC, option_type: put, position_type: short, strike: 70000, expiry_days: 90, contracts: 1 }
+              call: { $ref: "#/components/examples/OpenCall" }
+              put: { $ref: "#/components/examples/OpenPut" }
       responses:
         "201":
           $ref: "#/components/responses/JsonOk"
@@ -609,6 +617,7 @@ paths:
               roll:
                 summary: Roll to a new strike and expiry
                 value: { new_strike: 110.0, new_expiry_days: 60 }
+              roll: { $ref: "#/components/examples/Roll" }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -629,6 +638,7 @@ paths:
               roll:
                 summary: Roll to a new strike and expiry
                 value: { new_strike: 110.0, new_expiry_days: 60 }
+              roll: { $ref: "#/components/examples/Roll" }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -638,22 +648,26 @@ paths:
       tags: [Trading]
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: limit, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1 } }
         - { name: offset, in: query, schema: { type: integer } }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/ApiError"
   /api/v2/history:
     get:
       operationId: getHistoryV2
       tags: [Trading]
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: limit, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1 } }
         - { name: offset, in: query, schema: { type: integer } }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/ApiError"
   /api/v1/strategies/execute:
     post:
       operationId: executeStrategyV1
@@ -1082,12 +1096,12 @@ components:
       name: from_ms
       in: query
       required: true
-      schema: { type: integer, description: Range start, epoch ms (inclusive). }
+      schema: { type: integer, description: "Range start, epoch ms (inclusive)." }
     ChainCostTo:
       name: to_ms
       in: query
       required: true
-      schema: { type: integer, description: Range end, epoch ms (exclusive). }
+      schema: { type: integer, description: "Range end, epoch ms (exclusive)." }
     Underlying:
       name: underlying
       in: query
@@ -1136,6 +1150,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+  examples:
+    OpenCall:
+      summary: Open a long call
+      value: { underlying: XLM, strike: 0.12, expiry_days: 30, option_type: call, position_type: long, contracts: 10 }
+    OpenPut:
+      summary: Open a short put
+      value: { underlying: BTC, strike: 70000, expiry_days: 90, option_type: put, position_type: short, contracts: 1 }
+    Roll:
+      summary: Roll to a new strike and expiry
+      value: { new_strike: 110, new_expiry_days: 60 }
   schemas:
     SettlementPreviewRequest:
       type: object
@@ -1229,7 +1253,9 @@ components:
                 - INSUFFICIENT_BALANCE
                 - INTERNAL_ERROR
                 - INVALID_CREDENTIALS
+                - INVALID_PAGINATION
                 - INVALID_REQUEST
+                - METHOD_NOT_ALLOWED
                 - NOT_FOUND
                 - RATE_LIMITED
                 - SERVICE_UNAVAILABLE
@@ -1308,13 +1334,14 @@ components:
         contracts: { type: integer }
     RollRequest:
       type: object
-      description: >-
+description: >-
         Roll variant accepted by POST /api/v{1,2}/positions/{id}/roll.
         Field names match the handler DTO (RollPositionRequest) and
         fuzz/corpus/json_open_position/valid_roll.
+        Replacement strike and expiry. The underlying, option type, side and size carry over from the rolled position.
       required: [new_strike, new_expiry_days]
       properties:
-        new_strike: { type: number, example: 110.0 }
+new_strike: { type: number, example: 110.0 }
         new_expiry_days: { type: number, example: 60 }
     StrategyRequest:
       type: object
