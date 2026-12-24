@@ -6,13 +6,4 @@ The TypeScript `SettlementClient` exposes settlement, transaction, vault, margin
 
 ## Chain status
 
-`GET /api/v1/chain/status` returns the chain status response. The serialized field names are `ledger` and `timestamp`, matching the Rust response struct in `src/api/` and `openapi/openapi.yaml`:
-
-```json
-{
-  "ledger": 1234567,
-  "timestamp": "2024-01-01T00:00:00Z"
-}
-```
-
-Clients should read `ledger` (latest ledger number) and `timestamp` (time the status was observed). The earlier `latest_ledger` and `synced_at` names are not emitted and must not be used.
+`GET /api/v1/chain/status` has been removed and is no longer a registered route; requests to it return 404. Use the authenticated `/api/v1/chain/*` reads described above, which return `{ data, as_of_ledger, stale }` and expose the current ledger via `as_of_ledger`.
