@@ -65,3 +65,13 @@ A request over the rate limit gets a 429 response. The `Retry-After` header is a
 Errors are JSON, with a human-readable `error` and, where one applies, a `code` from [`error-codes.json`](./error-codes.json). This includes requests that match no route (404, `NOT_FOUND`) and unsupported methods on a known route (405, `METHOD_NOT_ALLOWED`):
 
 { "error": "the requested route does not exist", "code": "NOT_FOUND" }
+
+
+These limits apply to the authentication and account write endpoints of the wider API. The read-only `/api/v1/public/*` routes are not covered by them.
+
+| Endpoints | Counted per | Burst | Refill |
+|---|---|---|---|
+| `POST /api/v1/auth/nonce`, `POST /api/v1/auth/verify` | client IP | 10 requests | 1 request every 2 seconds |
+| Trading and account writes (positions, strategies, watchlist, alerts, triggers, RFQs, auctions, transactions), series adjustments and session keys | bearer token | 20 requests | 1 request every 5 seconds |
+
+A request over the limit gets a `429 Too Many Requests` response with a plain-text body and a `Retry-After` header. The header is always a positive whole number of seconds, never a date. Wait at least that long before retrying. Other responses from these limits do not carry `Retry-After`.

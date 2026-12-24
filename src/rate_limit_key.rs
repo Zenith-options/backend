@@ -1,5 +1,6 @@
+use axum::body::Body;
 use axum::extract::ConnectInfo;
-use axum::http::Request;
+use axum::http::{header, HeaderValue, Request, Response, StatusCode};
 use std::net::SocketAddr;
 use tower_governor::{errors::GovernorError, key_extractor::KeyExtractor};
 
@@ -39,6 +40,43 @@ impl KeyExtractor for BearerOrIpKeyExtractor {
             .map(|addr| format!("ip:{}", addr.0.ip()))
             .ok_or(GovernorError::UnableToExtractKey)
     }
+}
+
+/// Builds the response for a request the governor layer refused, adding the
+/// `Retry-After` header that tower_governor's default handler leaves out.
+///
+/// `wait_time` is rounded down to whole seconds, so it is 0 when less than a
+/// second remains. Adding one keeps the header a positive integer (RFC 9110
+/// delay-seconds) and never tells a client to retry before the quota refills.
+///
+/// Errors other than 429 get the same response as the default handler.
+pub fn rate_limit_error_response(error: GovernorError) -> Response<Body> {
+    let (status, headers, body) = match error {
+        GovernorError::TooManyRequests { wait_time, headers } => {
+            let retry_after = wait_time.saturating_add(1);
+            let mut headers = headers.unwrap_or_default();
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(retry_after));
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                headers,
+                format!("Too Many Requests! Wait for {retry_after}s"),
+            )
+        }
+        GovernorError::UnableToExtractKey => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Default::default(),
+            "Unable To Extract Key!".to_string(),
+        ),
+        GovernorError::Other { code, msg, headers } => (
+            code,
+            headers.unwrap_or_default(),
+            msg.unwrap_or_else(|| "Other Error!".to_string()),
+        ),
+    };
+    let mut response = Response::new(Body::from(body));
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    response
 }
 
 /// Extracts the caller's IP for WebSocket connection accounting, reusing the

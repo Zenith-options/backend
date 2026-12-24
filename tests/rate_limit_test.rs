@@ -92,6 +92,34 @@ async fn auth_nonce_is_rate_limited_per_ip() {
 }
 
 #[tokio::test]
+async fn only_429_responses_carry_a_positive_integer_retry_after() {
+    let app = TestApp::spawn().await;
+    let token = app.login().await;
+
+    let mut accepted = 0;
+    let mut limited = 0;
+    for _ in 0..30 {
+        let (status, headers, _) = app
+            .post_raw(
+                "/api/v1/watchlist",
+                serde_json::json!({ "underlying": "BTC" }),
+                Some(&token),
+            )
+            .await;
+        if status == axum::http::StatusCode::TOO_MANY_REQUESTS {
+            let seconds: u64 = headers["retry-after"].to_str().unwrap().parse().unwrap();
+            assert!(seconds > 0, "Retry-After must be a positive integer");
+            limited += 1;
+        } else {
+            assert!(status.is_success(), "unexpected status {status}");
+            assert!(!headers.contains_key("retry-after"));
+            accepted += 1;
+        }
+    }
+    assert!(accepted > 0 && limited > 0);
+}
+
+#[tokio::test]
 async fn responses_include_standard_rate_limit_headers_and_api_key_tier() {
     let app = TestApp::spawn().await;
     let (status, headers, _) = app

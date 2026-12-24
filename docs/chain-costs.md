@@ -89,6 +89,42 @@ TTL extensions and footprint restores use the same two calls, with
 `OperationType::ExtendTtl` / `RestoreFootprint`. If a submission is
 abandoned before sending, call `ledger.release(&admitted.reservation, now)`.
 
+## RPC request cost of indexing and backfill
+
+RPC reads cost no stroops, so they never appear in the ledger above. They do
+use up the RPC provider's request quota. There are two backfill paths, and they
+batch different things.
+
+**Block backfill** (`crates/indexer/src/backfill.rs`) works in batches of
+`INDEXER_BACKFILL_BATCH_SIZE` blocks (500 by default). The batch bounds memory
+use and the size of each database write. It does not reduce the number of
+fetches: `fetch_range` still calls `fetch_block` once for every block.
+
+**Event backfill** (`src/chain/backfill.rs`) asks for events by ledger range,
+so its cost follows the number of events, not the number of ledgers. Gaps are
+split into ranges of at most `ZENITH_INDEXER_MAX_RANGE` ledgers (1,000 by
+default). Each range is read with `getEvents` in pages of up to
+`ZENITH_INDEXER_PAGE_LIMIT` events (200 by default).
+
+| Path | Fetches | Fetches per block or ledger | Database writes |
+|---|---|---|---|
+| Block backfill, `N` blocks | `N` | 1 | `ceil(N / 500)` batches |
+| Event backfill, one range with `E` events | `max(1, ceil(E / 200))`, plus 1 if the node returns a cursor with its last page | at least 0.001 for a full 1,000-ledger range | one per page, plus two records per range |
+
+Failed requests add to these counts. The event backfill retries a transient
+failure up to 5 times per page; the block backfill loop does not retry. Finding
+the retention floor adds a binary search of about `log2(tip)` `getEvents`
+requests. See [chain-rpc.md](chain-rpc.md) for the transport's own retry policy.
+
+**Worked example: 10,000 blocks, default settings, no failures.**
+
+- Block backfill: 10,000 fetches, one per block, and `10,000 / 500 = 20` batch
+  writes. Doubling the batch size to 1,000 halves the writes to 10 and leaves
+  the fetches at 10,000.
+- Event backfill of one 10,000-ledger gap holding 500 events per 1,000 ledgers:
+  10 ranges of 3 pages each (200 + 200 + 100), so 30 `getEvents` requests, or
+  up to 40 if the node returns a cursor with every last page.
+
 ## Reporting
 
 Mount `chain_cost::report::router(ledger)` under `/admin/chain-costs`,
