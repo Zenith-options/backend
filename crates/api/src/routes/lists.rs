@@ -62,15 +62,7 @@ async fn list_items(
 ) -> Result<impl IntoResponse, StatusCode> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
 
-    // An absent, empty, or whitespace-only cursor means the first page;
-    // a malformed (e.g. non-numeric) cursor is a 400 validation error
-    // from `ListCursor::decode`, never passed through to the database.
-    let normalized_cursor = query
-        .cursor
-        .as_deref()
-        .map(str::trim)
-        .filter(|cursor| !cursor.is_empty());
-    let (after, cursor_total) = match normalized_cursor {
+    let (after, cursor_total) = match query.cursor.as_deref() {
         Some(raw) => {
             let cursor = ListCursor::decode(raw)?;
             (cursor.after, cursor.total)

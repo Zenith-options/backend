@@ -1,6 +1,6 @@
 # Chain Data Model
 
-This document describes the persistent data model used by the Zenith Options backend. The canonical schema is defined by the ordered migrations in `migrations/postgres/`.
+This document describes the persistent data model used by the Zenith Options backend. The canonical schema is defined in `migrations/postgres/0001_initial_schema.sql`.
 
 ## accounts
 
@@ -140,7 +140,3 @@ This document describes the persistent data model used by the Zenith Options bac
 | `due_at` | BIGINT | |
 | `executed_at` | BIGINT | Nullable |
 | `created_at` | TIMESTAMPTZ | Defaults to `NOW()` |
-
-## Removed columns
-
-- None recorded yet. When a migration drops a column, add a line here noting the column, table, and migration file so readers of older code are not confused.

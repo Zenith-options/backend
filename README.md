@@ -333,24 +333,3 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
-
-<!-- handsoff-issue-453 -->
-- #453: CLI settlement status relies on colour alone, so colour-blind and monochrome-terminal users cannot read it
-
-<!-- handsoff-issue-454 -->
-- #454: Pagination links in list responses carry no rel attributes
-
-<!-- handsoff-issue-532 -->
-- #532: Statement download link is a bare icon with no accessible name
-
-<!-- handsoff-issue-535 -->
-- #535: Statement download has no focus target after the response, so keyboard users lose their place
-
-<!-- handsoff-issue-520 -->
-- #520: OpenAPI spec omits the `limit`/`cursor` query parameters that list endpoints actually accept
-
-<!-- handsoff-issue-525 -->
-- #525: `docs/chain-fees.md` still quotes the old flat fee schedule
-
-<!-- handsoff-issue-527 -->
-- #527: README quickstart points at a binary name that no longer exists

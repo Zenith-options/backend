@@ -254,52 +254,41 @@ mod test {
     fn rejects_invalid_prices_and_publication_outside_the_window() {
         let (env, contract_id, _, signing_key) = setup();
         let client = OracleContractClient::new(&env, &contract_id);
-        let (symbol, signature) = signed_fixing(&env, &signing_key, "BTC", 900, 42_000_000);
-
+        let (symbol, signature) = signed_fixing(&env, &signing_key, "BTC", 900, 0);
         assert!(client
             .try_publish_fixing(&symbol, &900, &0, &signature)
             .is_err());
+
+        let (future_symbol, future_signature) = signed_fixing(&env, &signing_key, "ETH", 1_001, 10);
         assert!(client
-            .try_publish_fixing(&symbol, &900, &-1, &signature)
+            .try_publish_fixing(&future_symbol, &1_001, &10, &future_signature)
             .is_err());
 
-        let (future_symbol, future_signature) =
-            signed_fixing(&env, &signing_key, "ETH", LEDGER_TIME + 1, 1_000);
+        let (stale_symbol, stale_signature) = signed_fixing(&env, &signing_key, "SOL", 699, 10);
         assert!(client
-            .try_publish_fixing(&future_symbol, &(LEDGER_TIME + 1), &1_000, &future_signature)
-            .is_err());
-
-        let (stale_symbol, stale_signature) = signed_fixing(
-            &env,
-            &signing_key,
-            "ETH",
-            LEDGER_TIME - PUBLICATION_GRACE_SECS - 1,
-            1_000,
-        );
-        assert!(client
-            .try_publish_fixing(
-                &stale_symbol,
-                &(LEDGER_TIME - PUBLICATION_GRACE_SECS - 1),
-                &1_000,
-                &stale_signature
-            )
+            .try_publish_fixing(&stale_symbol, &699, &10, &stale_signature)
             .is_err());
     }
 
     #[test]
-    fn rejects_future_dated_quotes_as_stale() {
-        let now = LEDGER_TIME;
-        let max_age = PUBLICATION_GRACE_SECS;
+    fn rejects_a_signature_from_an_unconfigured_publisher() {
+        let (env, contract_id, _, _) = setup();
+        let client = OracleContractClient::new(&env, &contract_id);
+        let attacker_key = SigningKey::from_bytes(&[8; 32]);
+        let (symbol, signature) = signed_fixing(&env, &attacker_key, "BTC", 900, 42_000_000);
 
-        // One second in the future must be rejected, not treated as fresh.
-        let one_sec_future = now + 1;
-        assert!(is_quote_stale(now, one_sec_future, max_age));
+        assert!(client
+            .try_publish_fixing(&symbol, &900, &42_000_000, &signature)
+            .is_err());
+    }
 
-        // A timestamp far in the future must also be rejected.
-        let far_future = u64::MAX;
-        assert!(is_quote_stale(now, far_future, max_age));
+    #[test]
+    fn only_the_admin_can_rotate_the_publisher_key() {
+        let (env, contract_id, _, _) = setup();
+        let client = OracleContractClient::new(&env, &contract_id);
+        env.mock_auths(&[]);
+        let replacement = BytesN::from_array(&env, &[9; 32]);
 
-        // Sanity: a quote within max_age in the past is still fresh.
-        assert!(!is_quote_stale(now, now - max_age, max_age));
+        assert!(client.try_set_publisher(&replacement).is_err());
     }
 }

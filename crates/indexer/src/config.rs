@@ -3,10 +3,6 @@ use std::env;
 /// Default number of blocks written per batch during backfill.
 const DEFAULT_BACKFILL_BATCH_SIZE: usize = 500;
 
-/// Upper bound on the backfill batch size so a single RPC request cannot
-/// exceed the node's response limit.
-const MAX_BACKFILL_BATCH_SIZE: usize = 1000;
-
 #[derive(Debug, Clone)]
 pub struct IndexerConfig {
     pub database_url: String,
@@ -21,7 +17,6 @@ impl IndexerConfig {
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|v| *v > 0)
-            .map(|v| v.min(MAX_BACKFILL_BATCH_SIZE))
             .unwrap_or(DEFAULT_BACKFILL_BATCH_SIZE);
 
         Self {

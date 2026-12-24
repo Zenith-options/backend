@@ -524,6 +524,13 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PositionRequest"
+            examples:
+              call:
+                summary: Open a long call
+                value: { underlying: XLM, option_type: call, position_type: long, strike: 0.12, expiry_days: 30, contracts: 10 }
+              put:
+                summary: Open a short put
+                value: { underlying: BTC, option_type: put, position_type: short, strike: 70000, expiry_days: 90, contracts: 1 }
       responses:
         "201":
           $ref: "#/components/responses/JsonOk"
@@ -553,6 +560,13 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PositionRequest"
+            examples:
+              call:
+                summary: Open a long call
+                value: { underlying: XLM, option_type: call, position_type: long, strike: 0.12, expiry_days: 30, contracts: 10 }
+              put:
+                summary: Open a short put
+                value: { underlying: BTC, option_type: put, position_type: short, strike: 70000, expiry_days: 90, contracts: 1 }
       responses:
         "201":
           $ref: "#/components/responses/JsonOk"
@@ -591,6 +605,10 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RollRequest"
+            examples:
+              roll:
+                summary: Roll to a new strike and expiry
+                value: { new_strike: 110.0, new_expiry_days: 60 }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -607,6 +625,10 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RollRequest"
+            examples:
+              roll:
+                summary: Roll to a new strike and expiry
+                value: { new_strike: 110.0, new_expiry_days: 60 }
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -1286,10 +1308,14 @@ components:
         contracts: { type: integer }
     RollRequest:
       type: object
-      required: [strike, expiry_days]
+      description: >-
+        Roll variant accepted by POST /api/v{1,2}/positions/{id}/roll.
+        Field names match the handler DTO (RollPositionRequest) and
+        fuzz/corpus/json_open_position/valid_roll.
+      required: [new_strike, new_expiry_days]
       properties:
-        strike: { type: number }
-        expiry_days: { type: number }
+        new_strike: { type: number, example: 110.0 }
+        new_expiry_days: { type: number, example: 60 }
     StrategyRequest:
       type: object
       required: [legs]

@@ -4,55 +4,20 @@
 # `zenith-admin export run` (see src/export.rs). It needs DuckDB installed
 # (https://duckdb.org/docs/installation/) and at least one export run
 # against a database that has data.
-#
-# Run `make help` to list targets grouped by section, sorted alphabetically.
 
 # The export directory. Must match EXPORT_DIR used for the export run
 # (default ./exports).
 EXPORT_DIR ?= exports
 
-.PHONY: help duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare
+.PHONY: duckdb-demo chain-local-up chain-local-down chain-local-deploy sqlx-prepare help
 
 help:
-	@awk ' \
-		/^## / { section = substr($$0, 4); next } \
-		/^[a-zA-Z_-]+:/ { \
-			target = $$1; sub(/:$$/, "", target); \
-			if (target == "help") next; \
-			desc = ""; \
-			if (match($$0, /## .*/)) desc = substr($$0, RSTART + 3); \
-			if (desc == "") { \
-				undoc = undoc " " target; \
-			} else { \
-				key = (section == "" ? "General" : section); \
-				entries[key] = entries[key] target "\t" desc "\n"; \
-			} \
-		} \
-		END { \
-			for (k in entries) { \
-				n = split(entries[k], lines, "\n"); \
-				for (i = 1; i <= n; i++) if (lines[i] != "") sorted[k] = sorted[k] lines[i] "\n"; \
-			} \
-			for (k in sorted) { \
-				printf "\n%s:\n", k; \
-				cmd = "printf \"%s\" \"" sorted[k] "\" | sort"; \
-				while ((cmd | getline line) > 0) { \
-					split(line, parts, "\t"); \
-					printf "  %-24s %s\n", parts[1], parts[2]; \
-				} \
-				close(cmd); \
-			} \
-			if (undoc != "") { \
-				printf "\nWARNING: targets missing a ## comment:%s\n", undoc; \
-			} \
-		}' $(MAKEFILE_LIST)
 	@echo "Available targets:"
-	@echo "  help               Show this help message"
-	@echo "  duckdb-demo        Query analytics exports with DuckDB"
-	@echo "  chain-local-up     Start the local Soroban chain"
-	@echo "  chain-local-down   Stop the local Soroban chain"
-	@echo "  chain-local-deploy Deploy contracts to the local Soroban chain"
-	@echo "  compose-reset      Reset the local compose stack (wipes local volumes)"
+	@echo "  chain-local-up      Start the local Soroban chain"
+	@echo "  chain-local-down    Stop the local Soroban chain"
+	@echo "  chain-local-deploy  Deploy contracts to the local chain"
+	@echo "  duckdb-demo         Query analytics exports with DuckDB"
+	@echo "  sqlx-prepare        Regenerate the .sqlx offline query cache (requires DATABASE_URL)"
 
 chain-local-up:
 	docker compose -f deploy/soroban-local.yml up -d --wait

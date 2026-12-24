@@ -113,13 +113,14 @@ pub async fn get_history(
     // different filter set cannot be replayed here.
     let filter_scope = format!("history:{}:closed,rolled", wallet_address);
 
-    // An absent, empty, or whitespace-only cursor means the first page;
-    // a malformed (e.g. non-numeric) cursor is a 400 validation error.
-    let cursor = Cursor::<String>::decode_optional(
-        &state.cursor_secret,
-        &filter_scope,
-        q.cursor.as_deref(),
-    )?;
+    let cursor = match q.cursor.as_deref() {
+        Some(raw) => Some(Cursor::<String>::decode(
+            &state.cursor_secret,
+            &filter_scope,
+            raw,
+        )?),
+        None => None,
+    };
 
     // Fetch one extra row to detect whether a next page exists without a
     // separate COUNT query.

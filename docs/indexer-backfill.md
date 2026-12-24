@@ -75,20 +75,6 @@ Only parse failures are skippable. A transport error (RPC unavailable, timeout)
 or a database error still aborts the run — those indicate the environment is
 broken and continuing would only produce more failures.
 
-### Batched block fetching
-
-Rather than issuing one RPC call per block, the backfill fetches blocks in
-bounded batches of `ZENITH_INDEXER_BATCH_SIZE` blocks (100 by default). The
-batch size is capped at `ZENITH_INDEXER_MAX_BATCH_SIZE` (500) so a single
-request cannot exceed the RPC node's response limit; values above the cap are
-clamped down to it.
-
-Blocks within a batch are still processed in ascending ledger order, and the
-backfill cursor is advanced only after the entire batch has been processed.
-If a batch fails partway through, the cursor remains at the last fully
-processed block — the previous batch boundary — so the next run resumes from
-there without skipping or duplicating work.
-
 ## Progress reporting
 
 A backfill can run for a long time, so `BackfillRunner::run` emits a periodic
@@ -102,12 +88,9 @@ backfill progress: blocks=1200 height=4821000 elapsed=30.0s
 
 A line is emitted every `ZENITH_INDEXER_PROGRESS_INTERVAL_MS` milliseconds
 (30 000 by default) and after every `ZENITH_INDEXER_PROGRESS_BLOCKS` blocks
-(1 000 by default), whichever comes first. Because blocks are fetched in
-batches, progress is reported at batch boundaries: the `blocks` count jumps
-by up to `ZENITH_INDEXER_BATCH_SIZE` at a time rather than incrementing one
-block at a time. Progress reporting is purely observational: it does not
-change the batching, ordering or projection of the replay, and it stops as
-soon as the run finishes.
+(1 000 by default), whichever comes first. Progress reporting is purely
+observational: it does not change the batching, ordering or projection of the
+replay, and it stops as soon as the run finishes.
 
 ## The retention limitation
 
@@ -127,21 +110,6 @@ search is logarithmic in the number of ledgers). Two consequences:
 This is an operational limitation, not a bug: a node that has forgotten an
 event cannot be asked for it again. The durable fix is to archive the events
 the platform needs before the node drops them, which is out of scope here.
-
-## Rejected cursors
-
-When the RPC node rejects a backfill cursor — for example because the ledger
-retention window has rolled past it — the backfill layer reports a dedicated
-`RejectedCursor` error rather than a generic `rpc error`. The message names
-the rejected cursor value and tells the operator to reset the checkpoint:
-
-```
-backfill cursor `0000000000000000000000000000000000000000000000000000000000000000` was rejected by the RPC node; reset the checkpoint and restart the backfill
-```
-
-This is distinct from transient network errors, which keep their existing
-retry behaviour. A rejected cursor will not succeed on retry: reset the
-checkpoint (see the operator runbook below) and restart the backfill.
 
 ## Metrics and readiness
 
@@ -174,8 +142,6 @@ the reason when it is not.
    reason. Watch the `backfill progress:` lines on stderr to confirm the run
    is advancing and to estimate how long it will take.
 5. Check `indexer_backfill_runs` for the outcome of every replay, and
-`indexer_ledger_gaps` for the gaps that are still open. The run summary
+   `indexer_ledger_gaps` for the gaps that are still open. The run summary
    includes the skipped-block count; a non-zero count means some blocks were
    malformed and were recorded and skipped rather than aborting the run.
-6. If a replay fails with a rejected cursor, reset the checkpoint and restart
-   the backfill from the retention floor.

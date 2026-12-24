@@ -1,6 +1,3 @@
-# Authoritative cargo-deny configuration. CI reads this file by default.
-# `deny_toml_example.toml` is a template only and is not read by CI.
-
 [advisories]
 version = 2
 unmaintained = "all"
