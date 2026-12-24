@@ -40,6 +40,8 @@ pub enum ApiError {
     BadRequest(String),
     /// Request validation failed for one or more fields.
     Validation(Vec<FieldError>),
+    /// Request failed validation (e.g. out-of-range pagination limit).
+    Validation(String),
     /// Resource not found.
     NotFound(String),
     /// Statement period has no settlement activity.
@@ -64,6 +66,7 @@ impl ApiError {
         match self {
             ApiError::MalformedRequest(m)
             | ApiError::BadRequest(m)
+            | ApiError::Validation(m)
             | ApiError::NotFound(m)
 | ApiError::StatementEmpty(m)
             | ApiError::Internal(m) => m.clone(),
@@ -141,4 +144,23 @@ pub fn error_response(status: StatusCode, code: &str, message: &str) -> Response
         HeaderValue::from_static(API_VERSION),
     );
     response
+}
+
+/// Validate a payoff series request before any series computation.
+///
+/// Rejects an empty `legs` list and a zero `steps` count with a 4xx
+/// validation error naming the offending field, so the handler never
+/// panics or returns a malformed/empty series.
+pub fn validate_payoff_request(legs_len: usize, steps: usize) -> Result<(), ApiError> {
+    if legs_len == 0 {
+        return Err(ApiError::Validation(
+            "field `legs` must contain at least one leg".to_string(),
+        ));
+    }
+    if steps == 0 {
+        return Err(ApiError::Validation(
+            "field `steps` must be greater than zero".to_string(),
+        ));
+    }
+    Ok(())
 }

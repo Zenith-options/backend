@@ -3,6 +3,8 @@
 //! Properties asserted:
 //! - Must never panic (regardless of input)
 //! - When `Some(iv)` is returned, `iv` must be finite and positive
+//! - When the market price is below intrinsic value, the solver must return
+//!   `None` (no positive vol can reproduce such a price)
 //! - When given a price computed by `black_scholes` with known vol, the
 //!   recovered IV must be within 1e-3 of the original (round-trip check)
 //! - The solver must terminate (no infinite loops) — enforced by
@@ -21,6 +23,16 @@ struct IVFuzzInput {
     t: f32,
     r: f32,
     is_call: bool,
+}
+
+/// Intrinsic value of the option (discounted strike for calls, spot for puts).
+fn intrinsic_value(spot: f64, strike: f64, t: f64, r: f64, is_call: bool) -> f64 {
+    let discount = (-r * t).exp();
+    if is_call {
+        (spot - strike * discount).max(0.0)
+    } else {
+        (strike * discount - spot).max(0.0)
+    }
 }
 
 fuzz_target!(|input: IVFuzzInput| {
@@ -50,9 +62,24 @@ fuzz_target!(|input: IVFuzzInput| {
                 "implied_vol returned non-positive Some({iv})"
             );
         }
+
+        // 3. Below intrinsic: no positive vol can reproduce the price, so the
+        //    solver must return None rather than a misleading number.
+        if t > 0.0 {
+            let intrinsic = intrinsic_value(spot, strike, t, r, input.is_call);
+            if market_price < intrinsic {
+                assert!(
+                    result.is_none(),
+                    "implied_vol returned Some({result:?}) for price {market_price} \
+                     below intrinsic {intrinsic} (spot={spot}, strike={strike}, t={t}, r={r}, \
+                     is_call={})",
+                    input.is_call
+                );
+            }
+        }
     }
 
-    // 3. Round-trip: price via BS → recover via IV → must match within 1e-3.
+    // 4. Round-trip: price via BS → recover via IV → must match within 1e-3.
     //    Only attempt this for inputs in a domain where the solver converges
     //    reliably: moderate spot/strike ratio, realistic vol and time.
     if spot > 1.0

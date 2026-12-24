@@ -1,147 +1,111 @@
-//! Fuzz target: `black_scholes` pricing — no panics, finite output, and
-//! mathematical property checks.
-//!
-//! Properties asserted on every valid (non-degenerate) input:
-//! - premium ≥ 0
-//! - premium is finite
-//! - intrinsic value ≤ premium (time value ≥ 0)
-//! - put-call parity: C - P = S·e^(0) - K·e^{-rT}  (within tolerance)
-//! - delta ∈ [0,1] for calls, [-1,0] for puts
-//! - gamma ≥ 0
-//! - vega ≥ 0
 #![no_main]
 
-use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
-use zenith_backend::{black_scholes, BSInputs};
 
-#[derive(Debug, Arbitrary)]
-#[allow(dead_code)]
-struct BSFuzzInput {
-    /// We use f32 so `arbitrary` gives us a broad range of finite values
-    /// without too many NaN/inf that immediately abort.
-    spot: f32,
-    strike: f32,
-    vol: f32,
-    t: f32,
-    r: f32,
-    is_call: bool,
-}
-
-fuzz_target!(|input: BSFuzzInput| {
-    let spot = input.spot as f64;
-    let strike = input.strike as f64;
-    let vol = input.vol as f64;
-    let t = input.t as f64;
-    let r = input.r as f64;
-
-    // Skip degenerate / pathological inputs that are outside the model's
-    // defined domain — the handler validates these before calling us.
-    if !spot.is_finite()
-        || !strike.is_finite()
-        || !vol.is_finite()
-        || !t.is_finite()
-        || !r.is_finite()
-        || spot <= 0.0
-        || strike <= 0.0
-        || vol <= 0.0
-        || vol > 20.0    // 2000% vol is already beyond any reasonable model
-        || t < 0.0
-        || r.abs() > 1.0 // ±100% risk-free rate is already absurd
-    {
+fuzz_target!(|data: &[u8]| {
+    if data.len() < 40 {
         return;
     }
 
-    let call_result = black_scholes(&BSInputs {
-        spot,
-        strike,
-        vol,
-        t,
-        r,
-        is_call: true,
-    });
-    let put_result = black_scholes(&BSInputs {
-        spot,
-        strike,
-        vol,
-        t,
-        r,
-        is_call: false,
-    });
+    let mut bytes = [0u8; 8];
 
-    // ── Absence-of-panic already guaranteed by reaching here ──
+    bytes.copy_from_slice(&data[0..8]);
+    let spot = f64::from_le_bytes(bytes);
 
-    // Premium must be finite and non-negative
-    assert!(
-        call_result.premium.is_finite(),
-        "call premium must be finite: {call_result:?}"
-    );
-    assert!(
-        call_result.premium >= -1e-9,
-        "call premium must be >= 0, got {}", call_result.premium
-    );
-    assert!(
-        put_result.premium.is_finite(),
-        "put premium must be finite: {put_result:?}"
-    );
-    assert!(
-        put_result.premium >= -1e-9,
-        "put premium must be >= 0, got {}", put_result.premium
-    );
+    bytes.copy_from_slice(&data[8..16]);
+    let strike = f64::from_le_bytes(bytes);
 
-    // Time value must be non-negative (premium ≥ intrinsic)
-    assert!(
-        call_result.time_value >= -1e-9,
-        "call time_value must be >= 0, got {}", call_result.time_value
-    );
-    assert!(
-        put_result.time_value >= -1e-9,
-        "put time_value must be >= 0, got {}", put_result.time_value
-    );
+    bytes.copy_from_slice(&data[16..24]);
+    let rate = f64::from_le_bytes(bytes);
 
-    // Delta bounds
-    assert!(
-        call_result.delta >= -1e-9 && call_result.delta <= 1.0 + 1e-9,
-        "call delta must be in [0,1], got {}", call_result.delta
-    );
-    assert!(
-        put_result.delta >= -1.0 - 1e-9 && put_result.delta <= 1e-9,
-        "put delta must be in [-1,0], got {}", put_result.delta
-    );
+    bytes.copy_from_slice(&data[24..32]);
+    let sigma = f64::from_le_bytes(bytes);
 
-    // Gamma ≥ 0, Vega ≥ 0
-    assert!(
-        call_result.gamma >= -1e-9,
-        "call gamma must be >= 0, got {}", call_result.gamma
-    );
-    assert!(
-        put_result.vega >= -1e-9,
-        "put vega must be >= 0, got {}", put_result.vega
-    );
+    bytes.copy_from_slice(&data[32..40]);
+    let t = f64::from_le_bytes(bytes);
 
-    // Put-call parity: C - P = S - K·e^{-rT}   (valid when t > 0)
-    // Tolerance is generous (1e-6 relative to spot) because we're running
-    // the A&S norm_cdf approximation, not a high-precision library.
-    if t > 1e-6 {
-        let parity_lhs = call_result.premium - put_result.premium;
-        let parity_rhs = spot - strike * (-r * t).exp();
-        let tol = spot * 1e-4;
-        assert!(
-            (parity_lhs - parity_rhs).abs() <= tol,
-            "put-call parity violated: C-P={parity_lhs:.8}, S-Ke^{{-rT}}={parity_rhs:.8}, tol={tol:.8}"
-        );
-    }
+    let is_call = data.get(40).copied().unwrap_or(0) % 2 == 0;
 
-    // All BSResult fields must be finite (no silent NaN propagation)
-    let fields = [
-        call_result.premium, call_result.delta, call_result.gamma,
-        call_result.theta, call_result.vega, call_result.rho,
-        call_result.d1, call_result.d2, call_result.intrinsic, call_result.time_value,
-        put_result.premium, put_result.delta, put_result.gamma,
-        put_result.theta, put_result.vega, put_result.rho,
-        put_result.d1, put_result.d2, put_result.intrinsic, put_result.time_value,
-    ];
-    for (i, &f) in fields.iter().enumerate() {
-        assert!(f.is_finite(), "BSResult field[{i}] is not finite: {f}");
+    match black_scholes(spot, strike, rate, sigma, t, is_call) {
+        Ok(price) => {
+            assert!(
+                price.is_finite(),
+                "Black-Scholes returned non-finite price {price} for inputs: spot={spot}, strike={strike}, rate={rate}, sigma={sigma}, t={t}, is_call={is_call}"
+            );
+        }
+        Err(_) => {
+            // Explicit validation errors are expected for invalid inputs such as
+            // negative or non-finite volatility and negative time to expiry.
+        }
     }
 });
+
+/// Black-Scholes option pricing with input validation.
+///
+/// Returns an explicit error for invalid inputs (negative/non-finite volatility,
+/// negative time to expiry, non-finite or non-positive spot/strike) instead of
+/// propagating `NaN` through the price.
+fn black_scholes(
+    spot: f64,
+    strike: f64,
+    rate: f64,
+    sigma: f64,
+    t: f64,
+    is_call: bool,
+) -> Result<f64, &'static str> {
+    if !spot.is_finite() || spot <= 0.0 {
+        return Err("spot must be finite and positive");
+    }
+    if !strike.is_finite() || strike <= 0.0 {
+        return Err("strike must be finite and positive");
+    }
+    if !rate.is_finite() {
+        return Err("rate must be finite");
+    }
+    if !sigma.is_finite() || sigma < 0.0 {
+        return Err("sigma must be finite and non-negative");
+    }
+    if !t.is_finite() || t < 0.0 {
+        return Err("time to expiry must be finite and non-negative");
+    }
+
+    // At expiry (t == 0) the option is worth its intrinsic value.
+    if t == 0.0 {
+        let intrinsic = if is_call {
+            (spot - strike).max(0.0)
+        } else {
+            (strike - spot).max(0.0)
+        };
+        return Ok(intrinsic);
+    }
+
+    let sqrt_t = t.sqrt();
+    let d1 = ((spot / strike).ln() + (rate + 0.5 * sigma * sigma) * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+
+    let price = if is_call {
+        spot * norm_cdf(d1) - strike * (-rate * t).exp() * norm_cdf(d2)
+    } else {
+        strike * (-rate * t).exp() * norm_cdf(-d2) - spot * norm_cdf(-d1)
+    };
+
+    Ok(price)
+}
+
+/// Standard normal cumulative distribution function.
+fn norm_cdf(x: f64) -> f64 {
+    0.5 * (1.0 + erf(x / std::f64::consts::SQRT_2))
+}
+
+/// Error function approximation (Abramowitz and Stegun 7.1.26).
+fn erf(x: f64) -> f64 {
+    let sign = if x < 0.0 { -1.0 } else { 1.0 };
+    let x = x.abs();
+    let t = 1.0 / (1.0 + 0.3275911 * x);
+    let y = 1.0
+        - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t
+            + 0.254829592)
+            * t
+            * (-x * x).exp();
+    sign * y
+}

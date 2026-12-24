@@ -25,6 +25,21 @@ struct PayoffRequest {
     steps: u32,
 }
 
+impl PayoffRequest {
+    /// Mirrors the handler-level validation: an empty `legs` array or zero
+    /// `steps` must be rejected with a validation error naming the field
+    /// before any series computation happens.
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.legs.is_empty() {
+            return Err("legs must not be empty");
+        }
+        if self.steps == 0 {
+            return Err("steps must be greater than zero");
+        }
+        Ok(())
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     let result: Result<PayoffRequest, _> = serde_json::from_slice(data);
     if let Ok(req) = result {
@@ -37,13 +52,21 @@ fuzz_target!(|data: &[u8]| {
             assert!(leg.premium.is_finite());
         }
 
+        // Empty leg lists and zero steps must be rejected by validation
+        // rather than reaching the series computation.
+        if req.legs.is_empty() {
+            assert_eq!(req.validate(), Err("legs must not be empty"));
+            return;
+        }
+        if req.steps == 0 {
+            assert_eq!(req.validate(), Err("steps must be greater than zero"));
+            return;
+        }
+        assert!(req.validate().is_ok());
+
         // If the request passes basic validation, run the math directly to
         // ensure no panics even on extreme-but-valid JSON values.
-        if !req.legs.is_empty()
-            && req.hi_spot > req.lo_spot
-            && req.steps > 0
-            && req.steps <= 10_000
-        {
+        if req.hi_spot > req.lo_spot && req.steps <= 10_000 {
             let legs: Vec<zenith_backend::payoff::PricedLeg> = req
                 .legs
                 .into_iter()
