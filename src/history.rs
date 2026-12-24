@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::AuthUser;
 use crate::error::{db_error, AppError, AppQuery};
 use crate::models::Position;
-use crate::pagination::{validate_limit, Cursor};
+use crate::pagination::{validate_limit, normalize_cursor, Cursor};
 use crate::positions::{DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT};
 use crate::AppState;
 
@@ -110,7 +110,7 @@ pub async fn get_history(
     // different filter set cannot be replayed here.
     let filter_scope = format!("history:{}:closed,rolled", wallet_address);
 
-    let cursor = match q.cursor.as_deref() {
+    let cursor = match normalize_cursor(q.cursor.as_deref()) {
         Some(raw) => Some(Cursor::<String>::decode(
             &state.cursor_secret,
             &filter_scope,
@@ -475,4 +475,52 @@ pub async fn export_history(
         .header("x-export-schema-version", EXPORT_SCHEMA_VERSION)
         .body(Body::from_stream(stream))
         .map_err(|e| AppError::Internal(format!("build export response: {e}")))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn history(cursor: Option<&str>) -> Result<Json<HistoryResponse>, AppError> {
+        // Just the tables the handler reads; the wallet has no trades.
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for sql in [
+            "CREATE TABLE account_epochs (id INTEGER, wallet_address TEXT, is_current INTEGER)",
+            "CREATE TABLE positions (id TEXT, wallet_address TEXT, status TEXT, epoch_id INTEGER,
+                closed_at TEXT, realized_pnl INTEGER)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let query = HistoryQuery {
+            limit: None,
+            offset: None,
+            cursor: cursor.map(str::to_owned),
+            epoch: None,
+        };
+        get_history(
+            State(AppState::new(pool)),
+            AuthUser("GTEST".into()),
+            AppQuery(query),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn blank_cursor_returns_the_first_page() {
+        for cursor in [None, Some(""), Some("   "), Some("\t\n")] {
+            assert!(history(cursor).await.is_ok(), "cursor={cursor:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn malformed_cursor_is_a_bad_request() {
+        for cursor in ["abc", "not.valid"] {
+            let err = history(Some(cursor)).await.err().unwrap();
+            assert_eq!(err.status, axum::http::StatusCode::BAD_REQUEST, "{cursor}");
+        }
+    }
 }

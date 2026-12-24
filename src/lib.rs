@@ -98,7 +98,7 @@ pub mod series_adjustment_api;
 #[cfg(kani)]
 mod kani_proofs;
 
-use error::AppQuery;
+use error::{AppError, AppQuery, PricingError};
 
 // ─── Black-Scholes Pricing Engine ─────────────────────────────────────────────
 
@@ -167,7 +167,11 @@ pub struct BSResult {
     pub iv: f64,
 }
 
-pub fn black_scholes(inputs: &BSInputs) -> BSResult {
+/// Prices a European option.
+///
+/// At expiry (`t == 0`) the price is exactly the intrinsic value. A negative
+/// or non-finite `t` is an error rather than being treated as expiry.
+pub fn black_scholes(inputs: &BSInputs) -> Result<BSResult, PricingError> {
     let BSInputs {
         spot: s,
         strike: k,
@@ -177,14 +181,17 @@ pub fn black_scholes(inputs: &BSInputs) -> BSResult {
         is_call,
     } = *inputs;
 
-    if t <= 0.0 {
-        // At expiry: intrinsic only
+    if !t.is_finite() || t < 0.0 {
+        return Err(PricingError::InvalidTimeToExpiry);
+    }
+    if t == 0.0 {
+        // At expiry: intrinsic only. The formula below divides by sqrt(t).
         let intrinsic = if is_call {
             (s - k).max(0.0)
         } else {
             (k - s).max(0.0)
         };
-        return BSResult {
+        return Ok(BSResult {
             premium: intrinsic,
             delta: if is_call { 1.0 } else { -1.0 },
             gamma: 0.0,
@@ -196,7 +203,7 @@ pub fn black_scholes(inputs: &BSInputs) -> BSResult {
             intrinsic,
             time_value: 0.0,
             iv: sigma,
-        };
+        });
     }
 
     let sqrt_t = t.sqrt();
@@ -238,7 +245,7 @@ pub fn black_scholes(inputs: &BSInputs) -> BSResult {
     };
     let time_value = premium - intrinsic;
 
-    BSResult {
+    Ok(BSResult {
         premium,
         delta,
         gamma,
@@ -250,10 +257,13 @@ pub fn black_scholes(inputs: &BSInputs) -> BSResult {
         intrinsic,
         time_value,
         iv: sigma,
-    }
+    })
 }
 
-/// Newton-Raphson implied volatility solver
+/// Newton-Raphson implied volatility solver.
+///
+/// Returns `None` when `t` is not positive and finite: at expiry the price is
+/// intrinsic value whatever the volatility, so there is nothing to solve for.
 pub fn implied_vol(
     market_price: f64,
     spot: f64,
@@ -262,6 +272,10 @@ pub fn implied_vol(
     r: f64,
     is_call: bool,
 ) -> Option<f64> {
+    if !t.is_finite() || t <= 0.0 {
+        return None;
+    }
+
     let intrinsic = if is_call {
         (spot - strike).max(0.0)
     } else {
@@ -280,7 +294,8 @@ pub fn implied_vol(
             t,
             r,
             is_call,
-        });
+        })
+        .ok()?;
         let diff = bs.premium - market_price;
         if diff.abs() < 1e-6 {
             return Some(sigma);
@@ -450,7 +465,7 @@ async fn get_spot(State(state): State<AppState>) -> Json<SpotResponse> {
 async fn price_option(
     State(state): State<AppState>,
     AppQuery(q): AppQuery<PriceQuery>,
-) -> Result<Json<BSResult>, StatusCode> {
+) -> Result<Json<BSResult>, AppError> {
     let prices = state.spot_prices.lock().unwrap();
     let vols = state.vol_surface.lock().unwrap();
 
@@ -468,14 +483,18 @@ async fn price_option(
         t,
         r: 0.05,
         is_call,
-    });
+    })?;
     Ok(Json(result))
 }
 
 async fn get_chain(
     State(state): State<AppState>,
     AppQuery(q): AppQuery<ChainQuery>,
-) -> Result<Json<Vec<OptionChainEntry>>, StatusCode> {
+) -> Result<Json<Vec<OptionChainEntry>>, AppError> {
+    // Checked up front so an invalid expiry fails even with no strikes to price.
+    if !q.expiry_days.is_finite() || q.expiry_days < 0.0 {
+        return Err(PricingError::InvalidTimeToExpiry.into());
+    }
     let prices = state.spot_prices.lock().unwrap();
     let vols = state.vol_surface.lock().unwrap();
 
@@ -557,8 +576,8 @@ async fn get_chain(
             is_call: false,
         };
 
-        let call = black_scholes(&call_inputs);
-        let put = black_scholes(&put_inputs);
+        let call = black_scholes(&call_inputs)?;
+        let put = black_scholes(&put_inputs)?;
 
         chain.push(OptionChainEntry {
             strike,
@@ -576,7 +595,10 @@ async fn get_chain(
 async fn get_implied_vol(
     State(state): State<AppState>,
     AppQuery(q): AppQuery<IvQuery>,
-) -> Result<Json<IvResult>, StatusCode> {
+) -> Result<Json<IvResult>, AppError> {
+    if !q.expiry_days.is_finite() || q.expiry_days < 0.0 {
+        return Err(PricingError::InvalidTimeToExpiry.into());
+    }
     let prices = state.spot_prices.lock().unwrap();
     let spot = *prices.get(&q.underlying).ok_or(StatusCode::NOT_FOUND)?;
 
@@ -1029,6 +1051,7 @@ mod tests {
             r,
             is_call: true,
         })
+        .unwrap()
         .premium;
         let recovered = implied_vol(price, spot, strike, t, r, true).unwrap();
 
@@ -1041,5 +1064,91 @@ mod tests {
         let strike = 80.0;
         // Call intrinsic is 20; a market price below that is arbitrage-free-impossible.
         assert!(implied_vol(10.0, spot, strike, 30.0 / 365.0, 0.05, true).is_none());
+    }
+
+    fn inputs(spot: f64, strike: f64, t: f64, is_call: bool) -> BSInputs {
+        BSInputs {
+            spot,
+            strike,
+            vol: 0.7,
+            t,
+            r: 0.05,
+            is_call,
+        }
+    }
+
+    #[test]
+    fn at_expiry_price_is_intrinsic_and_every_field_is_finite() {
+        for (spot, strike) in [(100.0, 95.0), (95.0, 100.0), (100.0, 100.0)] {
+            for is_call in [true, false] {
+                let intrinsic: f64 = if is_call { spot - strike } else { strike - spot };
+                let r = black_scholes(&inputs(spot, strike, 0.0, is_call)).unwrap();
+                assert_eq!(r.premium, intrinsic.max(0.0));
+                assert_eq!(r.time_value, 0.0);
+                for value in [
+                    r.premium, r.delta, r.gamma, r.theta, r.vega, r.rho, r.d1, r.d2, r.intrinsic,
+                ] {
+                    assert!(value.is_finite());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn negative_or_non_finite_time_to_expiry_is_an_error() {
+        for t in [-1.0, -1e-12, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                black_scholes(&inputs(100.0, 95.0, t, true)).unwrap_err(),
+                PricingError::InvalidTimeToExpiry
+            );
+            assert!(implied_vol(10.0, 100.0, 95.0, t, 0.05, true).is_none());
+        }
+    }
+
+    #[test]
+    fn implied_vol_is_undefined_at_expiry() {
+        assert!(implied_vol(5.0, 100.0, 95.0, 0.0, 0.05, true).is_none());
+    }
+
+    #[tokio::test]
+    async fn pricing_endpoints_reject_negative_expiry_and_price_zero_expiry() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        let state = AppState::new(pool);
+        state.spot_prices.lock().unwrap().insert("BTC".into(), 100.0);
+        let price = |expiry_days| {
+            AppQuery(PriceQuery {
+                underlying: "BTC".into(),
+                strike: 90.0,
+                expiry_days,
+                option_type: "call".into(),
+            })
+        };
+        let iv = |expiry_days| {
+            AppQuery(IvQuery {
+                underlying: "BTC".into(),
+                strike: 90.0,
+                expiry_days,
+                option_type: "call".into(),
+                market_price: 10.0,
+            })
+        };
+
+        let at_expiry = price_option(State(state.clone()), price(0.0)).await.unwrap();
+        assert_eq!(at_expiry.0.premium, 10.0);
+        let undefined = get_implied_vol(State(state.clone()), iv(0.0)).await;
+        assert_eq!(undefined.err().unwrap().status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        let chain = AppQuery(ChainQuery {
+            underlying: "BTC".into(),
+            expiry_days: -1.0,
+        });
+        for err in [
+            price_option(State(state.clone()), price(-1.0)).await.err().unwrap(),
+            get_implied_vol(State(state.clone()), iv(-1.0)).await.err().unwrap(),
+            get_chain(State(state.clone()), chain).await.err().unwrap(),
+        ] {
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.code.as_deref(), Some("validation_failed"));
+        }
     }
 }

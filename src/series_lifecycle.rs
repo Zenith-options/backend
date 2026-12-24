@@ -7,6 +7,7 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
+use crate::error::{AppError, AppJson};
 use crate::AppState;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -104,16 +105,19 @@ pub async fn settle_series_early(
     State(state): State<AppState>,
     Path(id): Path<i64>,
     headers: HeaderMap,
-    Json(request): Json<EarlySettlementRequest>,
-) -> Result<StatusCode, StatusCode> {
+    AppJson(request): AppJson<EarlySettlementRequest>,
+) -> Result<StatusCode, AppError> {
     require_operator(&headers)?;
-    if !request.settlement_price.is_finite() || request.settlement_price < 0.0 {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    if !request.settlement_price.is_finite() || request.settlement_price <= 0.0 {
+        return Err(AppError::validation(
+            "settlement_price",
+            "must be finite and greater than zero",
+        ));
     }
     if request.path_high.is_some_and(|v| !v.is_finite())
         || request.path_low.is_some_and(|v| !v.is_finite())
     {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        return Err(StatusCode::UNPROCESSABLE_ENTITY.into());
     }
     let series_payoff = sqlx::query_as::<_, (String, String)>(
         "SELECT payoff_kind, payoff_config FROM option_series
@@ -139,7 +143,7 @@ pub async fn settle_series_early(
     })?
     .ok_or(StatusCode::CONFLICT)?;
     if registry_config.0 != 1 {
-        return Err(StatusCode::CONFLICT);
+        return Err(StatusCode::CONFLICT.into());
     }
     let payoff_config: serde_json::Value = serde_json::from_str(if series_payoff.1 == "{}" {
         &registry_config.1
@@ -178,12 +182,12 @@ pub async fn settle_series_early(
             || *contracts <= 0.0
             || *collateral < 0.0
         {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
         let is_call = match option_type.as_str() {
             "call" => true,
             "put" => false,
-            _ => return Err(StatusCode::CONFLICT),
+            _ => return Err(StatusCode::CONFLICT.into()),
         };
         let payout = crate::payoff::evaluate_payoff(
             &series_payoff.0,
@@ -197,7 +201,7 @@ pub async fn settle_series_early(
         let side = match position_type.as_str() {
             "long" => 1.0,
             "short" => -1.0,
-            _ => return Err(StatusCode::CONFLICT),
+            _ => return Err(StatusCode::CONFLICT.into()),
         };
         let realized_pnl = (payout - entry_premium) * contracts * side;
         let adjustment = wallet_adjustments.entry(wallet.clone()).or_default();
@@ -220,7 +224,7 @@ pub async fn settle_series_early(
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
         if result.rows_affected() != 1 {
-            return Err(StatusCode::CONFLICT);
+            return Err(StatusCode::CONFLICT.into());
         }
     }
     for (wallet, (balance_delta, collateral_release)) in wallet_adjustments {
@@ -272,7 +276,8 @@ pub async fn settle_series_early(
             StatusCode::NOT_FOUND
         } else {
             StatusCode::CONFLICT
-        });
+        }
+        .into());
     }
     sqlx::query(
         "INSERT INTO series_settlements (series_id, settlement_price, settled_positions)
@@ -359,4 +364,83 @@ pub(crate) fn require_operator(headers: &HeaderMap) -> Result<(), StatusCode> {
     supplied_mac
         .verify_slice(&expected_tag)
         .map_err(|_| StatusCode::UNAUTHORIZED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Just the tables early settlement touches, with one open long call.
+    async fn state_with_open_position() -> AppState {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for sql in [
+            "CREATE TABLE option_series (id INTEGER PRIMARY KEY, status TEXT, payoff_kind TEXT,
+                payoff_config TEXT, settlement_price REAL, settled_at TEXT)",
+            "CREATE TABLE payoff_formula_registry (payoff_kind TEXT, enabled INTEGER, config TEXT)",
+            "CREATE TABLE positions (id TEXT, wallet_address TEXT, series_id INTEGER, strike REAL,
+                option_type TEXT, position_type TEXT, contracts REAL, entry_premium REAL,
+                collateral REAL, status TEXT, close_spot REAL, close_premium REAL,
+                realized_pnl REAL, closed_at TEXT)",
+            "CREATE TABLE accounts (wallet_address TEXT, balance REAL, collateral_locked REAL)",
+            "CREATE TABLE series_settlements (series_id INTEGER, settlement_price REAL,
+                settled_positions INTEGER)",
+            "INSERT INTO option_series VALUES (1, 'active', 'vanilla', '{}', NULL, NULL)",
+            "INSERT INTO payoff_formula_registry VALUES ('vanilla', 1, '{}')",
+            "INSERT INTO accounts VALUES ('GTEST', 1000.0, 0.0)",
+            "INSERT INTO positions VALUES ('p1', 'GTEST', 1, 100.0, 'call', 'long', 1.0, 5.0,
+                0.0, 'open', NULL, NULL, NULL, NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        AppState::new(pool)
+    }
+
+    async fn settle(state: &AppState, price: f64) -> Result<StatusCode, AppError> {
+        std::env::set_var("OPERATOR_API_TOKEN", "test-operator");
+        let mut headers = HeaderMap::new();
+        headers.insert("x-operator-token", "test-operator".parse().unwrap());
+        let request = EarlySettlementRequest {
+            settlement_price: price,
+            path_high: None,
+            path_low: None,
+        };
+        settle_series_early(State(state.clone()), Path(1), headers, AppJson(request)).await
+    }
+
+    async fn snapshot(state: &AppState) -> (String, Option<f64>, String, f64, i64) {
+        sqlx::query_as(
+            "SELECT s.status, s.settlement_price, p.status, a.balance,
+                    (SELECT COUNT(*) FROM series_settlements)
+             FROM option_series s, positions p, accounts a",
+        )
+        .fetch_one(&state.db)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn non_positive_settlement_prices_are_rejected_without_writes() {
+        let state = state_with_open_position().await;
+        let before = snapshot(&state).await;
+        for price in [0.0, -0.0, -1.0, f64::NAN, f64::NEG_INFINITY] {
+            let err = settle(&state, price).await.unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.code.as_deref(), Some("validation_failed"));
+            assert_eq!(snapshot(&state).await, before);
+        }
+    }
+
+    #[tokio::test]
+    async fn positive_settlement_price_still_settles() {
+        let state = state_with_open_position().await;
+        assert_eq!(settle(&state, 120.0).await.unwrap(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            snapshot(&state).await,
+            ("settled".into(), Some(120.0), "closed".into(), 1020.0, 1)
+        );
+    }
 }

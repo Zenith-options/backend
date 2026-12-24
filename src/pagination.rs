@@ -104,6 +104,13 @@ where
     }
 }
 
+/// Normalize a raw `cursor` query parameter: surrounding whitespace is
+/// trimmed, and an empty or whitespace-only value counts as absent, so
+/// `?cursor=` means the first page.
+pub fn normalize_cursor(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|cursor| !cursor.is_empty())
+}
+
 /// Clamp a caller-supplied `limit` into `1..=MAX_LIST_LIMIT`.
 pub fn normalize_limit(limit: Option<u32>) -> u32 {
     match limit {
@@ -223,6 +230,30 @@ mod tests {
     }
 
     #[test]
+    fn blank_cursors_are_absent() {
+        assert_eq!(normalize_cursor(None), None);
+        for raw in ["", " ", " \t\r\n "] {
+            assert_eq!(normalize_cursor(Some(raw)), None, "raw={raw:?}");
+        }
+    }
+
+    #[test]
+    fn valid_cursors_survive_normalization_unchanged() {
+        let token = Cursor::<i64>::encode(SECRET, "filters", 1, 42).unwrap();
+        assert_eq!(normalize_cursor(Some(&token)), Some(token.as_str()));
+        let padded = format!(" {token} ");
+        assert_eq!(normalize_cursor(Some(&padded)), Some(token.as_str()));
+    }
+
+    #[test]
+    fn malformed_cursors_are_bad_requests() {
+        for raw in ["abc", "abc.def", "."] {
+            let err = Cursor::<i64>::decode(SECRET, "filters", raw).unwrap_err();
+            assert_eq!(err.status, axum::http::StatusCode::BAD_REQUEST, "raw={raw:?}");
+        }
+    }
+
+    #[test]
     fn clamps_limits() {
         assert_eq!(normalize_limit(None), DEFAULT_LIST_LIMIT);
         assert_eq!(normalize_limit(Some(0)), DEFAULT_LIST_LIMIT);
@@ -257,6 +288,6 @@ mod tests {
     #[test]
     fn rejects_negative_offsets() {
         let err = normalize_offset(Some(-1)).unwrap_err();
-        assert_eq!(err.status, 400);
+assert_eq!(err.status, axum::http::StatusCode::BAD_REQUEST);
     }
 }

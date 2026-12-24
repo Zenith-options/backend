@@ -6,7 +6,7 @@ use axum::response::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::AuthUser;
-use crate::error::{db_error, AppError};
+use crate::error::{db_error, AppError, PricingError};
 use crate::models::Position;
 use crate::{black_scholes, AppState, BSInputs};
 
@@ -104,8 +104,8 @@ pub async fn stress_portfolios(
 
     let portfolio_legs = make_legs(&state, &user_positions)?;
     let pooled_legs = make_legs(&state, &all_positions)?;
-    let portfolio = run_stress(&portfolio_legs, user_capital, &request.scenarios);
-    let pooled_vault = run_stress(&pooled_legs, pooled_capital, &request.scenarios);
+    let portfolio = run_stress(&portfolio_legs, user_capital, &request.scenarios)?;
+    let pooled_vault = run_stress(&pooled_legs, pooled_capital, &request.scenarios)?;
 
     Ok(Json(StressResponse {
         portfolio,
@@ -259,7 +259,7 @@ fn run_stress(
     legs: &[StressLeg],
     capital: f64,
     scenarios: &[StressScenario],
-) -> PortfolioStressResult {
+) -> Result<PortfolioStressResult, PricingError> {
     let mut projections = Vec::with_capacity(scenarios.len());
     for scenario in scenarios {
         let mut pnl = 0.0;
@@ -276,7 +276,8 @@ fn run_stress(
                 .get(&leg.underlying)
                 .copied()
                 .unwrap_or(0.0);
-            let current_price = price(spot, leg.strike, leg.time_to_expiry, leg.vol, leg.is_call);
+            let current_price =
+                price(spot, leg.strike, leg.time_to_expiry, leg.vol, leg.is_call)?;
             let forward_time = scenario.days_forward / 365.0;
             let stressed_price = price(
                 spot * (1.0 + shock),
@@ -284,7 +285,7 @@ fn run_stress(
                 (leg.time_to_expiry - forward_time).max(0.0),
                 (leg.vol + vol_shock).max(MIN_VOL),
                 leg.is_call,
-            );
+            )?;
             pnl += (stressed_price - current_price) * leg.quantity;
             if leg.quantity < 0.0 {
                 projected_margin += stressed_price * leg.quantity.abs();
@@ -310,24 +311,30 @@ fn run_stress(
         .map(|projection| projection.margin_shortfall)
         .fold(0.0, f64::max);
 
-    PortfolioStressResult {
+    Ok(PortfolioStressResult {
         capital,
         worst_pnl: if worst_pnl.is_finite() { worst_pnl } else { 0.0 },
         worst_margin_shortfall,
         scenarios: projections,
-    }
+    })
 }
 
-fn price(spot: f64, strike: f64, time: f64, vol: f64, is_call: bool) -> f64 {
-    black_scholes(&BSInputs {
+fn price(
+    spot: f64,
+    strike: f64,
+    time: f64,
+    vol: f64,
+    is_call: bool,
+) -> Result<f64, PricingError> {
+    let result = black_scholes(&BSInputs {
         spot,
         strike,
         vol,
         t: time,
         r: RISK_FREE_RATE,
         is_call,
-    })
-    .premium
+    })?;
+    Ok(result.premium)
 }
 
 #[cfg(test)]
@@ -354,7 +361,7 @@ mod tests {
             vol_shocks_abs: BTreeMap::from([("BTC".into(), 0.3)]),
             days_forward: 0.0,
         };
-        let result = run_stress(&[leg(-1.0)], 0.0, &[scenario]);
+        let result = run_stress(&[leg(-1.0)], 0.0, &[scenario]).unwrap();
         let projection = &result.scenarios[0];
         assert!(projection.projected_margin > 0.0);
         assert!(projection.margin_shortfall > 0.0);

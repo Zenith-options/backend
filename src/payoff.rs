@@ -129,7 +129,7 @@ pub async fn set_series_payoff(
 
 pub async fn post_payoff(
     State(state): State<AppState>,
-    Json(request): Json<PayoffPreviewRequest>,
+    AppJson(request): AppJson<PayoffPreviewRequest>,
 ) -> Result<Json<PayoffPreview>, StatusCode> {
     if !request.underlying_price.is_finite()
         || request.underlying_price < 0.0
@@ -368,7 +368,7 @@ fn formula_for_kind(kind: &str) -> Option<&'static str> {
 }
 
 // --- Multi-leg payoff math ---
-use crate::error::AppError;
+use crate::error::{require_finite, AppError, AppJson};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PricedLeg {
@@ -494,9 +494,19 @@ pub struct PayoffResponse {
     pub net_premium: f64,
 }
 
-pub async fn post_portfolio_payoff(Json(req): Json<PayoffRequest>) -> Result<Json<PayoffResponse>, AppError> {
+pub async fn post_portfolio_payoff(
+    AppJson(req): AppJson<PayoffRequest>,
+) -> Result<Json<PayoffResponse>, AppError> {
     if req.legs.is_empty() {
         return Err(AppError::validation("legs", "must not be empty"));
+    }
+    require_finite([("lo_spot", req.lo_spot), ("hi_spot", req.hi_spot)])?;
+    for leg in &req.legs {
+        require_finite([
+            ("strike", leg.strike),
+            ("contracts", leg.contracts),
+            ("premium", leg.premium),
+        ])?;
     }
     if req.hi_spot <= req.lo_spot {
         return Err(AppError::validation(

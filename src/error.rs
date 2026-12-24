@@ -1,3 +1,4 @@
+use axum::body::{Body, Bytes};
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Query, Request};
 use axum::http::request::Parts;
@@ -200,6 +201,52 @@ impl From<IvError> for AppError {
     }
 }
 
+/// Failure modes of the Black-Scholes pricer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PricingError {
+    /// Time to expiry is negative (the option is already past expiry) or not
+    /// a finite number.
+    InvalidTimeToExpiry,
+}
+
+impl std::fmt::Display for PricingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PricingError::InvalidTimeToExpiry => {
+                f.write_str("time to expiry must be finite and not negative")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PricingError {}
+
+impl From<PricingError> for AppError {
+    fn from(err: PricingError) -> Self {
+        match err {
+            // Every request type expresses time to expiry as `expiry_days`.
+            PricingError::InvalidTimeToExpiry => {
+                AppError::validation("expiry_days", "must be finite and not negative")
+            }
+        }
+    }
+}
+
+/// Rejects the first non-finite (`NaN`, `Infinity`, `-Infinity`) value with
+/// the standard validation error.
+///
+/// JSON bodies cannot carry such values past [`AppJson`], but the request
+/// types are also built directly in Rust, and `NaN` slips through ordinary
+/// `value <= 0.0` range checks because every comparison with it is false.
+pub fn require_finite<'a>(
+    fields: impl IntoIterator<Item = (&'a str, f64)>,
+) -> Result<(), AppError> {
+    match fields.into_iter().find(|(_, value)| !value.is_finite()) {
+        Some((field, _)) => Err(AppError::validation(field, NOT_FINITE)),
+        None => Ok(()),
+    }
+}
+
 /// Turns an unexpected sqlx::Error into a 500 whose client-facing message
 /// names WHICH operation failed ("failed to load alerts") without leaking
 /// the raw database error (table/column names, SQL fragments) into the
@@ -262,6 +309,67 @@ impl From<JsonRejection> for AppError {
     }
 }
 
+const NOT_FINITE: &str = "must be a finite number";
+
+/// Deserializes a JSON body, reporting a non-finite number (`NaN`,
+/// `Infinity`, `-Infinity`, or a literal such as `1e999` that overflows f64)
+/// as a validation error on the offending field. serde_json already refuses
+/// these, but as a generic syntax error; every other rejection is unchanged.
+async fn parse_json<T, S>(req: Request, state: &S) -> Result<T, AppError>
+where
+    T: DeserializeOwned,
+    S: Send + Sync,
+{
+    let (parts, body) = req.into_parts();
+    let bytes = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
+        .await
+        .map_err(JsonRejection::from)?;
+    let req = Request::from_parts(parts, Body::from(bytes.clone()));
+    match Json::<T>::from_request(req, state).await {
+        Ok(Json(value)) => Ok(value),
+        Err(rejection) => Err(match non_finite_field(&rejection, &bytes) {
+            Some(field) => AppError::validation(field, NOT_FINITE),
+            None => rejection.into(),
+        }),
+    }
+}
+
+/// The path of the field whose value made `rejection` fail, if that value
+/// was a non-finite number.
+fn non_finite_field(rejection: &JsonRejection, body: &[u8]) -> Option<String> {
+    let mut source = std::error::Error::source(rejection);
+    let err = loop {
+        let current = source?;
+        if let Some(err) =
+            current.downcast_ref::<serde_path_to_error::Error<serde_json::Error>>()
+        {
+            break err;
+        }
+        source = current.source();
+    };
+    let json_err = err.inner();
+    // Only syntax errors: a quoted "NaN" is an ordinary type mismatch.
+    let non_finite = json_err.is_syntax()
+        && (json_err.to_string().starts_with("number out of range")
+            || matches!(
+                token_at(body, json_err.line(), json_err.column()),
+                b"NaN" | b"Infinity" | b"-Infinity"
+            ));
+    non_finite.then(|| err.path().to_string())
+}
+
+/// The bare (unquoted) token covering a 1-based serde_json error position.
+fn token_at(body: &[u8], line: usize, column: usize) -> &[u8] {
+    let is_token = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.');
+    let Some(line) = body.split(|b| *b == b'\n').nth(line.saturating_sub(1)) else {
+        return &[];
+    };
+    let at = column.saturating_sub(1).min(line.len());
+    let start = at - line[..at].iter().rev().take_while(|b| is_token(b)).count();
+    let end = at + line[at..].iter().take_while(|b| is_token(b)).count();
+    &line[start..end]
+}
+
 /// Drop-in replacement for `axum::extract::Json<T>` whose rejection is a
 /// JSON `{"error": "..."}` body via AppError, instead of axum's default
 /// plain-text rejection (e.g. "Failed to deserialize the JSON body into
@@ -278,8 +386,7 @@ where
     type Rejection = AppError;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let Json(value) = Json::<T>::from_request(req, state).await?;
-        Ok(AppJson(value))
+        parse_json(req, state).await.map(AppJson)
     }
 }
 
@@ -297,7 +404,7 @@ where
     type Rejection = AppError;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let Json(value) = Json::<T>::from_request(req, state).await?;
+        let value: T = parse_json(req, state).await?;
         value.validate().map_err(|e| {
             let fields: Vec<serde_json::Value> = e
                 .field_errors()
@@ -394,5 +501,122 @@ mod tests {
             assert_eq!(app_err.status, StatusCode::UNPROCESSABLE_ENTITY);
             assert!(messages.insert(app_err.message), "messages must be distinct");
         }
+    }
+
+    async fn rejection<T: DeserializeOwned>(body: &str) -> AppError {
+        let req = Request::builder()
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        match AppJson::<T>::from_request(req, &()).await {
+            Ok(_) => panic!("accepted {body}"),
+            Err(err) => err,
+        }
+    }
+
+    fn assert_validation_error(err: &AppError, field: &str) {
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.code.as_deref(), Some("validation_failed"));
+        let details = err.details.as_ref().unwrap();
+        assert_eq!(details["fields"][0]["field"], field);
+    }
+
+    const NON_FINITE: [&str; 5] = ["NaN", "Infinity", "-Infinity", "1e999", "-1e999"];
+
+    #[tokio::test]
+    async fn non_finite_open_position_fields_are_validation_errors() {
+        for value in NON_FINITE {
+            for field in ["strike", "expiry_days", "contracts"] {
+                let body = r#"{"underlying":"BTC","strike":1.5,"expiry_days":2.5,
+                    "option_type":"call","position_type":"long","contracts":3.5}"#;
+                let valid = match field {
+                    "strike" => "1.5",
+                    "expiry_days" => "2.5",
+                    _ => "3.5",
+                };
+                let body = body.replace(valid, value);
+                let err = rejection::<crate::positions::OpenPositionRequest>(&body).await;
+                assert_validation_error(&err, field);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn non_finite_payoff_fields_are_validation_errors() {
+        for value in NON_FINITE {
+            let leg = |strike: &str| {
+                format!(
+                    r#"{{"option_type":"call","position_type":"long","strike":{strike},"contracts":1,"premium":5}}"#
+                )
+            };
+            let body = format!(r#"{{"legs":[{}],"lo_spot":80,"hi_spot":{value}}}"#, leg("1"));
+            let err = rejection::<crate::payoff::PayoffRequest>(&body).await;
+            assert_validation_error(&err, "hi_spot");
+
+            let body = format!(r#"{{"legs":[{}],"lo_spot":80,"hi_spot":120}}"#, leg(value));
+            let err = rejection::<crate::payoff::PayoffRequest>(&body).await;
+            assert_validation_error(&err, "legs[0].strike");
+        }
+    }
+
+    #[tokio::test]
+    async fn non_finite_alert_price_is_a_validation_error() {
+        for value in NON_FINITE {
+            let body =
+                format!(r#"{{"underlying":"XLM","condition":"above","target_price":{value}}}"#);
+            let err = rejection::<crate::alerts::CreateAlertRequest>(&body).await;
+            assert_validation_error(&err, "target_price");
+        }
+    }
+
+    #[tokio::test]
+    async fn other_json_rejections_are_unchanged() {
+        type Alert = crate::alerts::CreateAlertRequest;
+        for (body, status) in [
+            ("not json at all", StatusCode::BAD_REQUEST),
+            (r#"{"underlying":"XLM","target_price":"#, StatusCode::BAD_REQUEST),
+            ("{}", StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                r#"{"underlying":"XLM","condition":"above","target_price":"NaN"}"#,
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+        ] {
+            let err = rejection::<Alert>(body).await;
+            assert_eq!(err.status, status, "{body}");
+            assert!(err.code.is_none(), "{body}");
+        }
+
+        let req = Request::builder().body(Body::from("{}")).unwrap();
+        let err = AppJson::<Alert>::from_request(req, &()).await.err().unwrap();
+        assert_eq!(err.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[tokio::test]
+    async fn finite_bodies_still_parse() {
+        let req = Request::builder()
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"underlying":"NaN","condition":"above","target_price":0.15}"#,
+            ))
+            .unwrap();
+        let AppJson(alert) = AppJson::<crate::alerts::CreateAlertRequest>::from_request(req, &())
+            .await
+            .unwrap();
+        assert_eq!(alert.target_price, 0.15);
+        assert_eq!(alert.underlying, "NaN");
+    }
+
+    #[test]
+    fn require_finite_names_the_offending_field() {
+        assert!(require_finite([("a", 1.0), ("b", -2.0)]).is_ok());
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = require_finite([("a", 1.0), ("b", value)]).unwrap_err();
+            assert_validation_error(&err, "b");
+        }
+    }
+
+    #[test]
+    fn invalid_time_to_expiry_is_a_validation_error() {
+        assert_validation_error(&PricingError::InvalidTimeToExpiry.into(), "expiry_days");
     }
 }

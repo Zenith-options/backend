@@ -122,7 +122,8 @@ pub async fn get_portfolio_handler(
                 t: pos.expiry_days / 365.0,
                 r: 0.05,
                 is_call: pos.option_type == "call",
-            });
+            })
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
             let mult = if pos.position_type == "long" { 1.0 } else { -1.0 };
             let pnl = (bs.premium - pos.entry_premium) * pos.contracts * mult;
@@ -163,7 +164,8 @@ pub async fn get_portfolio_handler(
             t: 14.0 / 365.0,
             r: 0.05,
             is_call: true,
-        });
+        })
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
         unified_positions.push(UnifiedPositionView {
             id: "ONCHAIN_SERIES_TOKEN_01".into(),

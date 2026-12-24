@@ -112,7 +112,13 @@ path: Result<Path<Uuid>, PathRejection>,
     let Query(query) = query?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
 
-    let (after, cursor_total) = match query.cursor.as_deref() {
+    // An empty or whitespace-only cursor means the first page.
+    let cursor = query
+        .cursor
+        .as_deref()
+        .map(str::trim)
+        .filter(|cursor| !cursor.is_empty());
+    let (after, cursor_total) = match cursor {
         Some(raw) => {
             let cursor = ListCursor::decode(raw)?;
             (cursor.after, cursor.total)

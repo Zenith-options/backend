@@ -6,7 +6,7 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::auth::AuthUser;
 use crate::collateral::collateral_required;
-use crate::error::{db_error, AppError, AppJson, AppQuery};
+use crate::error::{db_error, require_finite, AppError, AppJson, AppQuery};
 use crate::models::{Account, Money, Position, Qty};
 use crate::pagination::validate_limit;
 use crate::{black_scholes, smile_vol, AppState, BSInputs, BSResult};
@@ -131,6 +131,11 @@ pub(crate) async fn open_position_in_tx(
     req: &OpenPositionRequest,
     strategy_id: Option<&str>,
 ) -> Result<Position, AppError> {
+    require_finite([
+        ("strike", req.strike),
+        ("expiry_days", req.expiry_days),
+        ("contracts", req.contracts),
+    ])?;
     if req.contracts <= 0.0 || req.strike <= 0.0 || req.expiry_days <= 0.0 {
         return Err(AppError::new(
             StatusCode::BAD_REQUEST,
@@ -176,7 +181,7 @@ pub(crate) async fn open_position_in_tx(
                 t,
                 r: 0.05,
                 is_call,
-            })
+            })?
             .premium,
         )
         .map_err(|_| AppError::internal("non-finite premium from pricing model"))?;
@@ -334,7 +339,7 @@ pub(crate) async fn close_position_in_tx(
             t,
             r: 0.05,
             is_call,
-        })
+        })?
         .premium,
     )
     .map_err(|_| AppError::internal("non-finite close premium from pricing model"))?;
@@ -491,7 +496,7 @@ pub struct AggregateGreeks {
 
 /// Reprices a position at today's spot/vol (not the entry-time values
 /// stored on the row). `None` if the underlying has been delisted since
-/// the position was opened — shared by portfolio greeks and strategy
+/// the position was opened, or its expiry is invalid — shared by portfolio greeks and strategy
 /// unrealized-P&L, both of which need to skip that case the same way.
 pub(crate) fn current_bs_result(state: &AppState, p: &Position) -> Option<BSResult> {
     let (spot, base_vol) = {
@@ -506,14 +511,15 @@ pub(crate) fn current_bs_result(state: &AppState, p: &Position) -> Option<BSResu
     let vol = smile_vol(base_vol, p.strike.to_f64() / spot);
     let t = p.expiry_days / 365.0;
     let is_call = p.option_type == "call";
-    Some(black_scholes(&BSInputs {
+    black_scholes(&BSInputs {
         spot,
         strike: p.strike.to_f64(),
         vol,
         t,
         r: 0.05,
         is_call,
-    }))
+    })
+    .ok()
 }
 
 /// Sums each open position's current Greeks, flipping sign for short
