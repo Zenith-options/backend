@@ -336,3 +336,6 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-600 -->
 - #600: Indexer backfill logs nothing when it skips a malformed block
+
+<!-- handsoff-issue-601 -->
+- #601: Worker job failures are logged without the job name or attempt number
