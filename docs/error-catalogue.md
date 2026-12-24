@@ -43,6 +43,7 @@ Do not hand-edit the generated sections of this file; edit `error-codes.json` an
 | `RPC_METHOD_UNSUPPORTED` | 503 | The Soroban RPC endpoint does not support the requested method. |
 | `RPC_UNAVAILABLE` | 503 | The Soroban RPC endpoint could not complete the request. |
 | `ORACLE_FETCH_FAILED` | 503 | Every configured oracle provider failed to return a price; the error lists each provider and its underlying failure reason. |
+| `STATEMENT_NOT_FOUND` | 404 | No settlement statement rows exist for the requested period. |
 | `UNKNOWN` | 500 | An unrecognized contract, host, or RPC failure occurred. |
 
 ## Validation error details
