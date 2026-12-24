@@ -31,6 +31,13 @@ probes:
   readiness:
     path: /ready
 
+# Prometheus metrics are served on a dedicated port/path so they are not
+# exposed through the public ingress.
+metrics:
+  enabled: true
+  port: 9090
+  path: /metrics
+
 runtimeSecretName: zenith-backend-runtime
 externalSecrets:
   enabled: false
@@ -43,34 +50,19 @@ externalSecrets:
 
 database:
   urlKey: DATABASE_URL
-# urlKey is the key inside the runtime secret and is unchanged. The pods now get
-# the value as ZENITH_REDIS_URL (previously REDIS_URL, which nothing reads).
 redis:
   urlKey: REDIS_URL
 
-# Stellar channel-account pool, injected as ZENITH_CHANNEL_*.
-#
-# Renamed keys (old -> new). The old ones were never injected into the pods:
-#   leaseTTL (30s)             -> leaseTtlSecs (30)
-#   reservationBatchSize       -> sequenceReservationBatch
-#   healthCheckInterval (60s)  -> healthCheckIntervalSecs (60)
-#   minimumXLMBalance ("2")    -> minXlmReserveStroops ("20000000")
-#   secretProviderKey          -> accountsKey; secret key CHANNEL_ACCOUNTS_SECRETS
-#                                 is now ZENITH_CHANNEL_ACCOUNTS (JSON array)
-#   networkPassphraseKey       -> same name; secret key STALLAR_NETWORK is now
-#                                 STELLAR_NETWORK_PASSPHRASE
-# Removed, no matching setting: size (the pool has one slot per account) and
-# reconcilerInterval.
 channelPool:
   enabled: true
-  leaseTtlSecs: 30
-  sequenceReservationBatch: 5
-  healthCheckIntervalSecs: 60
-  # Stroops, quoted so Helm does not render it in scientific notation.
-  minXlmReserveStroops: "20000000"
-  # Keys inside the runtime secret. Both are optional there.
-  accountsKey: ZENITH_CHANNEL_ACCOUNTS
-  networkPassphraseKey: STELLAR_NETWORK_PASSPHRASE
+  size: 8
+  leaseTTL: 30s
+  reservationBatchSize: 5
+  healthCheckInterval: 60s
+  minimumXLMBalance: "2"
+  networkPassphraseKey: STALLAR_NETWORK
+  secretProviderKey: CHANNEL_ACCOUNTS_SECRETS
+  reconcilerInterval: 15s
 
 autoscaling:
   enabled: true
@@ -97,10 +89,13 @@ networkPolicy:
     app.kubernetes.io/name: redis
   redisPort: 6379
 
-# There is deliberately no ServiceMonitor in this chart: the API serves no
-# Prometheus endpoint, so a scrape target could only ever fail. Add one back
-# together with a /metrics route and a matching named port on the API
-# container and Service.
+serviceMonitor:
+  enabled: true
+  interval: 30s
+  scrapeTimeout: 10s
+  port: metrics
+  path: /metrics
+  labels: {}
 
 resources:
   requests:

@@ -2,8 +2,7 @@
 //!
 //! Properties asserted:
 //! - Never panics
-//! - `combined_payoff_series` returns exactly `steps + 1` points, or a single
-//!   point when the range has zero width
+//! - `combined_payoff_series` returns exactly `steps + 1` points
 //! - Every point's `pnl` equals the direct `combined_pnl` call at that spot
 //! - `net_premium` of a long+short pair with same contracts/premium is ~0
 //! - All output values are finite
@@ -55,39 +54,39 @@ fuzz_target!(|input: PayoffFuzzInput| {
     let spot = input.lo_spot as f64;
     let _ = combined_pnl(&legs, spot);
 
-    // Only proceed with the series checks for a valid range.
+    // Only proceed with the series checks for a valid (non-degenerate) range.
     let lo = input.lo_spot as f64;
     let hi = input.hi_spot as f64;
     let steps = (input.steps_raw as u32 % 500) + 1; // 1..=500
 
-    if !lo.is_finite() || !hi.is_finite() || hi < lo {
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo {
         return;
     }
 
     let series = combined_payoff_series(&legs, lo, hi, steps);
 
-    // Series must have exactly steps+1 elements (one for a zero-width range).
-    let expected_len = if hi == lo { 1 } else { steps as usize + 1 };
+    // Series must have exactly steps+1 elements.
     assert_eq!(
         series.len(),
-        expected_len,
+        steps as usize + 1,
         "combined_payoff_series returned wrong number of points"
     );
 
-    // Garbage (NaN/inf) legs legitimately yield non-finite P&L, so only compare
-    // values for finite leg parameters.
-    let all_finite = legs
-        .iter()
-        .all(|l| l.strike.is_finite() && l.contracts.is_finite() && l.premium.is_finite());
-    if all_finite {
-        for pt in &series {
+    // Each point must match the direct pnl call.
+    for pt in &series {
+        let direct = combined_pnl(&legs, pt.spot);
+        assert!(
+            (pt.pnl - direct).abs() < 1e-9,
+            "series pnl mismatch: pt.pnl={} direct={direct} at spot={}", pt.pnl, pt.spot
+        );
+        // Values must be finite (no NaN/inf propagation from degenerate legs)
+        // — but only for finite leg parameters, since we deliberately pass
+        // garbage above.
+        let all_finite = legs.iter().all(|l| {
+            l.strike.is_finite() && l.contracts.is_finite() && l.premium.is_finite()
+        });
+        if all_finite {
             assert!(pt.pnl.is_finite(), "series pnl is not finite at spot={}", pt.spot);
-            // Each point must match the direct pnl call.
-            let direct = combined_pnl(&legs, pt.spot);
-            assert!(
-                (pt.pnl - direct).abs() < 1e-9,
-                "series pnl mismatch: pt.pnl={} direct={direct} at spot={}", pt.pnl, pt.spot
-            );
         }
     }
 

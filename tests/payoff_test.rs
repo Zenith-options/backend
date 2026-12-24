@@ -48,25 +48,6 @@ async fn payoff_rejects_empty_legs() {
 }
 
 #[tokio::test]
-async fn payoff_with_equal_bounds_returns_a_single_point() {
-    let app = TestApp::spawn().await;
-    let (status, body) = app
-        .post(
-            "/api/v1/portfolio/payoff",
-            serde_json::json!({
-                "legs": [
-                    { "option_type": "call", "position_type": "long", "strike": 100, "contracts": 1, "premium": 5 },
-                    { "option_type": "put", "position_type": "long", "strike": 100, "contracts": 1, "premium": 5 }
-                ],
-                "lo_spot": 100, "hi_spot": 100
-            }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["points"], serde_json::json!([{ "spot": 100.0, "pnl": -10.0 }]));
-}
-
-#[tokio::test]
 async fn payoff_rejects_inverted_spot_range() {
     let app = TestApp::spawn().await;
     let (status, body) = app

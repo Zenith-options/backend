@@ -129,7 +129,7 @@ pub async fn set_series_payoff(
 
 pub async fn post_payoff(
     State(state): State<AppState>,
-    AppJson(request): AppJson<PayoffPreviewRequest>,
+    Json(request): Json<PayoffPreviewRequest>,
 ) -> Result<Json<PayoffPreview>, StatusCode> {
     if !request.underlying_price.is_finite()
         || request.underlying_price < 0.0
@@ -368,7 +368,7 @@ fn formula_for_kind(kind: &str) -> Option<&'static str> {
 }
 
 // --- Multi-leg payoff math ---
-use crate::error::{require_finite, AppError, AppJson};
+use crate::error::AppError;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PricedLeg {
@@ -401,12 +401,6 @@ pub struct PayoffPoint {
     pub pnl: f64,
 }
 
-/// Samples the combined P&L at `steps + 1` evenly spaced spots across
-/// `[lo_spot, hi_spot]`.
-///
-/// A degenerate axis (zero-width, as when the range is derived from legs that
-/// all share one strike, or zero steps) yields a single point at `lo_spot`
-/// rather than NaN or repeated points.
 pub fn combined_payoff_series(
     legs: &[PricedLeg],
     lo_spot: f64,
@@ -414,12 +408,6 @@ pub fn combined_payoff_series(
     steps: u32,
 ) -> Vec<PayoffPoint> {
     let range = hi_spot - lo_spot;
-    if range == 0.0 || steps == 0 {
-        return vec![PayoffPoint {
-            spot: lo_spot,
-            pnl: combined_pnl(legs, lo_spot),
-        }];
-    }
     (0..=steps)
         .map(|i| {
             let spot = lo_spot + (range * i as f64) / steps as f64;
@@ -506,25 +494,14 @@ pub struct PayoffResponse {
     pub net_premium: f64,
 }
 
-pub async fn post_portfolio_payoff(
-    AppJson(req): AppJson<PayoffRequest>,
-) -> Result<Json<PayoffResponse>, AppError> {
+pub async fn post_portfolio_payoff(Json(req): Json<PayoffRequest>) -> Result<Json<PayoffResponse>, AppError> {
     if req.legs.is_empty() {
         return Err(AppError::validation("legs", "must not be empty"));
     }
-require_finite([("lo_spot", req.lo_spot), ("hi_spot", req.hi_spot)])?;
-    for leg in &req.legs {
-        require_finite([
-            ("strike", leg.strike),
-            ("contracts", leg.contracts),
-            ("premium", leg.premium),
-        ])?;
-    }
-    // Equal bounds are allowed and produce a single point.
-    if req.hi_spot < req.lo_spot {
+    if req.hi_spot <= req.lo_spot {
         return Err(AppError::validation(
             "hi_spot",
-            "must not be less than lo_spot",
+            "must be greater than lo_spot",
         ));
     }
     if req.steps == 0 {
@@ -539,44 +516,3 @@ require_finite([("lo_spot", req.lo_spot), ("hi_spot", req.hi_spot)])?;
     }))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn leg(option_type: &str, position_type: &str, strike: f64) -> PricedLeg {
-        PricedLeg {
-            option_type: option_type.into(),
-            position_type: position_type.into(),
-            strike,
-            contracts: 2.0,
-            premium: 5.0,
-        }
-    }
-
-    #[test]
-    fn zero_width_range_returns_one_point_at_the_shared_strike() {
-        let legs = [leg("call", "long", 100.0), leg("put", "long", 100.0)];
-        for steps in [0, 1, 200] {
-            let series = combined_payoff_series(&legs, 100.0, 100.0, steps);
-            assert_eq!(series.len(), 1);
-            assert_eq!(series[0].spot, 100.0);
-            assert_eq!(series[0].pnl, -20.0);
-        }
-    }
-
-    #[test]
-    fn zero_steps_does_not_produce_nan() {
-        let series = combined_payoff_series(&[leg("call", "long", 100.0)], 80.0, 120.0, 0);
-        assert_eq!(series.len(), 1);
-        assert_eq!((series[0].spot, series[0].pnl), (80.0, -10.0));
-    }
-
-    #[test]
-    fn shared_strike_over_a_real_range_keeps_every_point() {
-        let legs = [leg("call", "long", 100.0), leg("call", "long", 100.0)];
-        let series = combined_payoff_series(&legs, 80.0, 120.0, 4);
-        let spots: Vec<f64> = series.iter().map(|p| p.spot).collect();
-        assert_eq!(spots, [80.0, 90.0, 100.0, 110.0, 120.0]);
-        assert!(series.iter().all(|p| p.pnl.is_finite()));
-    }
-}

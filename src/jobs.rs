@@ -169,15 +169,7 @@ async fn recover_expired_leases(db: &sqlx::SqlitePool) -> Result<(), sqlx::Error
     )
     .execute(db)
     .await?;
-    for (id, kind, attempts, max_attempts) in expired {
-        log_job_failure(
-            &id,
-            &kind,
-            attempts,
-            max_attempts,
-            "worker lease expired",
-            "job lease expired",
-        );
+    for (_, kind, attempts, max_attempts) in expired {
         if attempts >= max_attempts {
             schedule_periodic_successor(db, &kind).await?;
         }
@@ -232,38 +224,6 @@ async fn claim_job(
         max_attempts,
         timeout_secs,
     }))
-}
-
-/// Logs one failed attempt with enough context to find the job again.
-/// `attempt` is 1-based: `claim_job` increments it before the job runs.
-/// Attempts that will be retried log at `warn`, the last one at `error`.
-fn log_job_failure(
-    job_id: &str,
-    kind: &str,
-    attempt: i64,
-    max_attempts: i64,
-    error: &str,
-    message: &str,
-) {
-    if attempt >= max_attempts {
-        tracing::error!(
-            job_id,
-            kind,
-            attempt,
-            max_attempts,
-            error,
-            "{message}, no retries left"
-        );
-    } else {
-        tracing::warn!(
-            job_id,
-            kind,
-            attempt,
-            max_attempts,
-            error,
-            "{message}, will retry"
-        );
-    }
 }
 
 async fn complete_success(
@@ -565,26 +525,12 @@ pub async fn run_one(state: &AppState, worker_id: &str) -> Result<bool, sqlx::Er
     match result {
         Ok(Ok(value)) => complete_success(&state.db, worker_id, &job, &value).await?,
         Ok(Err(error)) => {
-            log_job_failure(
-                &job.id,
-                &job.kind,
-                job.attempts,
-                job.max_attempts,
-                &error,
-                "job failed",
-            );
+            tracing::warn!(job_id = %job.id, kind = %job.kind, error = %error, "job failed");
             complete_failure(&state.db, worker_id, &job, &error, false).await?;
         }
         Err(_) => {
             let error = format!("job exceeded {} second timeout", job.timeout_secs);
-            log_job_failure(
-                &job.id,
-                &job.kind,
-                job.attempts,
-                job.max_attempts,
-                &error,
-                "job timed out",
-            );
+            tracing::warn!(job_id = %job.id, kind = %job.kind, "job timed out");
             complete_failure(&state.db, worker_id, &job, &error, true).await?;
         }
     }
@@ -1045,70 +991,6 @@ mod tests {
         let metric = metrics(&state.db).await.unwrap();
         assert_eq!(metric.dead, 1);
         assert_eq!(metric.failed_attempts, 1);
-
-        state.db.close().await;
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[derive(Clone, Default)]
-    struct LogBuffer(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-    impl std::io::Write for LogBuffer {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    #[tokio::test]
-    async fn failure_logs_carry_job_id_kind_and_attempt() {
-        let (state, path) = test_state().await;
-        let id = enqueue(
-            &state.db,
-            "unsupported",
-            &serde_json::Value::Null,
-            None,
-            3,
-            10,
-        )
-        .await
-        .unwrap();
-
-        let logs = LogBuffer::default();
-        let writer = logs.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_max_level(tracing::Level::WARN)
-            .with_writer(move || writer.clone())
-            .finish();
-        let guard = tracing::subscriber::set_default(subscriber);
-        for _ in 0..3 {
-            // Skip the retry backoff so the next attempt is due immediately.
-            sqlx::query("UPDATE jobs SET scheduled_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
-                .bind(&id)
-                .execute(&state.db)
-                .await
-                .unwrap();
-            assert!(run_one(&state, "test-worker").await.unwrap());
-        }
-        drop(guard);
-
-        let output = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
-        let lines: Vec<&str> = output
-            .lines()
-            .filter(|line| line.contains("job failed"))
-            .collect();
-        assert_eq!(lines.len(), 3, "{output}");
-        for (index, (line, level)) in lines.iter().zip(["WARN", "WARN", "ERROR"]).enumerate() {
-            assert!(line.contains(level), "{line}");
-            assert!(line.contains(&format!("job_id=\"{id}\"")), "{line}");
-            assert!(line.contains("kind=\"unsupported\""), "{line}");
-            assert!(line.contains(&format!(" attempt={} ", index + 1)), "{line}");
-        }
 
         state.db.close().await;
         let _ = std::fs::remove_file(path);

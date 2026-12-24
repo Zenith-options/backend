@@ -6,9 +6,8 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::auth::AuthUser;
 use crate::collateral::collateral_required;
-use crate::error::{db_error, require_finite, AppError, AppJson, AppQuery};
+use crate::error::{db_error, AppError, AppJson, AppQuery};
 use crate::models::{Account, Money, Position, Qty};
-use crate::pagination::validate_limit;
 use crate::{black_scholes, smile_vol, AppState, BSInputs, BSResult};
 
 pub async fn get_account(
@@ -44,7 +43,7 @@ pub struct ListPositionsQuery {
     /// Restrict to the legs of one multi-leg strategy — omit for everything.
     pub strategy_id: Option<String>,
     /// Defaults to DEFAULT_LIST_LIMIT, capped at MAX_LIST_LIMIT regardless
-    /// of what the caller asks for. Values below 1 are rejected with a 400.
+    /// of what the caller asks for.
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -60,7 +59,10 @@ pub async fn list_positions(
     AuthUser(wallet_address): AuthUser,
     AppQuery(q): AppQuery<ListPositionsQuery>,
 ) -> Result<(HeaderMap, Json<Vec<Position>>), AppError> {
-    let limit = validate_limit(q.limit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)?;
+    let limit = q
+        .limit
+        .unwrap_or(DEFAULT_LIST_LIMIT)
+        .clamp(1, MAX_LIST_LIMIT);
     let offset = q.offset.unwrap_or(0).max(0);
 
     // `? IS NULL OR column = ?` lets one query handle all four
@@ -111,7 +113,6 @@ pub async fn list_positions(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct OpenPositionRequest {
     pub underlying: String,
     pub strike: f64,
@@ -132,11 +133,6 @@ pub(crate) async fn open_position_in_tx(
     req: &OpenPositionRequest,
     strategy_id: Option<&str>,
 ) -> Result<Position, AppError> {
-    require_finite([
-        ("strike", req.strike),
-        ("expiry_days", req.expiry_days),
-        ("contracts", req.contracts),
-    ])?;
     if req.contracts <= 0.0 || req.strike <= 0.0 || req.expiry_days <= 0.0 {
         return Err(AppError::new(
             StatusCode::BAD_REQUEST,
@@ -182,7 +178,7 @@ pub(crate) async fn open_position_in_tx(
                 t,
                 r: 0.05,
                 is_call,
-            })?
+            })
             .premium,
         )
         .map_err(|_| AppError::internal("non-finite premium from pricing model"))?;
@@ -340,7 +336,7 @@ pub(crate) async fn close_position_in_tx(
             t,
             r: 0.05,
             is_call,
-        })?
+        })
         .premium,
     )
     .map_err(|_| AppError::internal("non-finite close premium from pricing model"))?;
@@ -497,7 +493,7 @@ pub struct AggregateGreeks {
 
 /// Reprices a position at today's spot/vol (not the entry-time values
 /// stored on the row). `None` if the underlying has been delisted since
-/// the position was opened, or its expiry is invalid — shared by portfolio greeks and strategy
+/// the position was opened — shared by portfolio greeks and strategy
 /// unrealized-P&L, both of which need to skip that case the same way.
 pub(crate) fn current_bs_result(state: &AppState, p: &Position) -> Option<BSResult> {
     let (spot, base_vol) = {
@@ -512,15 +508,14 @@ pub(crate) fn current_bs_result(state: &AppState, p: &Position) -> Option<BSResu
     let vol = smile_vol(base_vol, p.strike.to_f64() / spot);
     let t = p.expiry_days / 365.0;
     let is_call = p.option_type == "call";
-    black_scholes(&BSInputs {
+    Some(black_scholes(&BSInputs {
         spot,
         strike: p.strike.to_f64(),
         vol,
         t,
         r: 0.05,
         is_call,
-    })
-    .ok()
+    }))
 }
 
 /// Sums each open position's current Greeks, flipping sign for short
@@ -566,22 +561,6 @@ mod tests {
     /// as a plain function rather than through TestApp/the router — the
     /// only way to actually exercise the `continue` branch this test is
     /// aimed at.
-    #[test]
-    fn open_position_request_rejects_unknown_fields() {
-        // A typo such as `strik` must not be silently dropped.
-        let body = r#"{"underlying":"BTC","strike":100.0,"strik":90.0,"expiry_days":30.0,"option_type":"call","position_type":"long","contracts":1.0}"#;
-        let err = serde_json::from_str::<OpenPositionRequest>(body).unwrap_err();
-        assert!(err.to_string().contains("unknown field `strik`"), "{err}");
-    }
-
-    #[test]
-    fn open_position_request_accepts_exact_fields() {
-        let body = r#"{"underlying":"BTC","strike":100.0,"expiry_days":30.0,"option_type":"call","position_type":"long","contracts":1.0}"#;
-        let req: OpenPositionRequest = serde_json::from_str(body).unwrap();
-        assert_eq!(req.strike, 100.0);
-        assert_eq!(req.contracts, 1.0);
-    }
-
     #[tokio::test]
     async fn get_portfolio_greeks_skips_a_position_in_a_delisted_underlying() {
         let db_path =

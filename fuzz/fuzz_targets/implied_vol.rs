@@ -73,7 +73,6 @@ fuzz_target!(|input: IVFuzzInput| {
             r,
             is_call: input.is_call,
         })
-        .expect("positive t must price")
         .premium;
 
         if price.is_finite() && price >= 0.0 {

@@ -118,7 +118,6 @@ fn strike_for_delta(spot: f64, t: f64, vol: f64, target: f64, is_call: bool) -> 
             r: RISK_FREE,
             is_call,
         })
-        .ok()?
         .delta;
         if (d - target).abs() < 1e-6 {
             return Some(mid);
@@ -347,7 +346,6 @@ mod tests {
             r: RISK_FREE,
             is_call: true,
         })
-        .unwrap()
         .delta;
         assert!((d - 0.25).abs() < 1e-6);
     }

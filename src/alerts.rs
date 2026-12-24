@@ -4,7 +4,7 @@ use axum::response::Json;
 use serde::Deserialize;
 
 use crate::auth::AuthUser;
-use crate::error::{db_error, require_finite, AppError, AppJson};
+use crate::error::{db_error, AppError, AppJson};
 use crate::models::Alert;
 use crate::outbox::{self, AlertTriggeredPayload, DomainEvent, EVENT_VERSION};
 use crate::AppState;
@@ -44,7 +44,6 @@ pub async fn create_alert(
             "condition must be \"above\" or \"below\"",
         ));
     }
-    require_finite([("target_price", req.target_price)])?;
     if req.target_price <= 0.0 {
         return Err(AppError::new(
             StatusCode::BAD_REQUEST,

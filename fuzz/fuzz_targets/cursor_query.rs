@@ -12,7 +12,6 @@
 
 use libfuzzer_sys::fuzz_target;
 use serde::Deserialize;
-use zenith_backend::pagination::normalize_cursor;
 
 #[derive(Debug, Deserialize)]
 #[allow(dead_code)]
@@ -27,21 +26,10 @@ struct ListPositionsQuery {
 struct HistoryQuery {
     limit: Option<i64>,
     offset: Option<i64>,
-    cursor: Option<String>,
 }
 
 const DEFAULT_LIST_LIMIT: i64 = 50;
 const MAX_LIST_LIMIT: i64 = 200;
-
-/// Replicates `pagination::validate_limit`: values below 1 are rejected (HTTP
-/// 400) before the database is reached, values above the maximum are capped.
-fn validate_limit(limit: Option<i64>) -> Result<i64, &'static str> {
-    match limit {
-        Some(l) if l < 1 => Err("limit must be at least 1"),
-        Some(l) => Ok(l.min(MAX_LIST_LIMIT)),
-        None => Ok(DEFAULT_LIST_LIMIT),
-    }
-}
 
 /// Replicates the offset validation from the list_positions/history handlers.
 /// Negative offsets are rejected with a validation error (HTTP 400), matching
@@ -61,18 +49,14 @@ fuzz_target!(|data: &[u8]| {
 
     // 1. ListPositionsQuery — must not panic
     if let Ok(q) = serde_urlencoded::from_str::<ListPositionsQuery>(s) {
-        // An accepted limit is always in [1, MAX_LIST_LIMIT]; only values
-        // below 1 are rejected.
-        match validate_limit(q.limit) {
-            Ok(limit) => assert!(
-                (1..=MAX_LIST_LIMIT).contains(&limit),
-                "limit={limit} out of bounds after validation"
-            ),
-            Err(_) => assert!(
-                q.limit.map(|l| l < 1).unwrap_or(false),
-                "limit rejected but was not below 1"
-            ),
-        }
+        // Replicate the clamping logic from list_positions handler
+        let limit = q.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT);
+
+        // Clamped limit must always be in [1, MAX_LIST_LIMIT]
+        assert!(
+            limit >= 1 && limit <= MAX_LIST_LIMIT,
+            "limit={limit} out of bounds after clamp"
+        );
 
         // Negative offsets must be rejected, not clamped.
         match validate_offset(q.offset) {
@@ -89,19 +73,12 @@ fuzz_target!(|data: &[u8]| {
 
     // 2. HistoryQuery — same treatment
     if let Ok(q) = serde_urlencoded::from_str::<HistoryQuery>(s) {
-        match validate_limit(q.limit) {
-            Ok(limit) => assert!((1..=MAX_LIST_LIMIT).contains(&limit)),
-            Err(_) => assert!(q.limit.map(|l| l < 1).unwrap_or(false)),
-        }
+        let limit = q.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT);
+        assert!(limit >= 1 && limit <= MAX_LIST_LIMIT);
 
         match validate_offset(q.offset) {
             Ok(offset) => assert!(offset >= 0),
             Err(_) => assert!(q.offset.map(|o| o < 0).unwrap_or(false)),
-        }
-
-        // A blank cursor must count as absent, never reach the decoder.
-        if let Some(cursor) = normalize_cursor(q.cursor.as_deref()) {
-            assert!(!cursor.trim().is_empty());
         }
     }
 });

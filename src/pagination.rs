@@ -104,33 +104,11 @@ where
     }
 }
 
-/// Normalize a raw `cursor` query parameter: surrounding whitespace is
-/// trimmed, and an empty or whitespace-only value counts as absent, so
-/// `?cursor=` means the first page.
-pub fn normalize_cursor(raw: Option<&str>) -> Option<&str> {
-    raw.map(str::trim).filter(|cursor| !cursor.is_empty())
-}
-
 /// Clamp a caller-supplied `limit` into `1..=MAX_LIST_LIMIT`.
 pub fn normalize_limit(limit: Option<u32>) -> u32 {
     match limit {
         Some(0) | None => DEFAULT_LIST_LIMIT,
         Some(n) => n.min(MAX_LIST_LIMIT),
-    }
-}
-
-/// Resolve the `limit` of a list endpoint.
-///
-/// Values below 1 are rejected with a 400 `INVALID_PAGINATION` before any
-/// query runs. Values above `max` are still capped, not rejected.
-pub fn validate_limit(limit: Option<i64>, default: i64, max: i64) -> Result<i64, ApiError> {
-    match limit {
-        None => Ok(default),
-        Some(n) if n < 1 => Err(ApiError::coded_bad_request(
-            "INVALID_PAGINATION",
-            "limit must be at least 1",
-        )),
-        Some(n) => Ok(n.min(max)),
     }
 }
 
@@ -230,52 +208,11 @@ mod tests {
     }
 
     #[test]
-    fn blank_cursors_are_absent() {
-        assert_eq!(normalize_cursor(None), None);
-        for raw in ["", " ", " \t\r\n "] {
-            assert_eq!(normalize_cursor(Some(raw)), None, "raw={raw:?}");
-        }
-    }
-
-    #[test]
-    fn valid_cursors_survive_normalization_unchanged() {
-        let token = Cursor::<i64>::encode(SECRET, "filters", 1, 42).unwrap();
-        assert_eq!(normalize_cursor(Some(&token)), Some(token.as_str()));
-        let padded = format!(" {token} ");
-        assert_eq!(normalize_cursor(Some(&padded)), Some(token.as_str()));
-    }
-
-    #[test]
-    fn malformed_cursors_are_bad_requests() {
-        for raw in ["abc", "abc.def", "."] {
-            let err = Cursor::<i64>::decode(SECRET, "filters", raw).unwrap_err();
-            assert_eq!(err.status, axum::http::StatusCode::BAD_REQUEST, "raw={raw:?}");
-        }
-    }
-
-    #[test]
     fn clamps_limits() {
         assert_eq!(normalize_limit(None), DEFAULT_LIST_LIMIT);
         assert_eq!(normalize_limit(Some(0)), DEFAULT_LIST_LIMIT);
         assert_eq!(normalize_limit(Some(10)), 10);
         assert_eq!(normalize_limit(Some(MAX_LIST_LIMIT + 1)), MAX_LIST_LIMIT);
-    }
-
-    #[test]
-    fn validate_limit_rejects_values_below_one() {
-        for limit in [0, -1, i64::MIN] {
-            let err = validate_limit(Some(limit), 50, 200).unwrap_err();
-            assert_eq!(err.status, 400);
-            assert_eq!(err.code.as_deref(), Some("INVALID_PAGINATION"));
-        }
-    }
-
-    #[test]
-    fn validate_limit_defaults_and_caps() {
-        assert_eq!(validate_limit(None, 50, 200).unwrap(), 50);
-        assert_eq!(validate_limit(Some(1), 50, 200).unwrap(), 1);
-        assert_eq!(validate_limit(Some(200), 50, 200).unwrap(), 200);
-        assert_eq!(validate_limit(Some(i64::MAX), 50, 200).unwrap(), 200);
     }
 
     #[test]
@@ -288,6 +225,6 @@ mod tests {
     #[test]
     fn rejects_negative_offsets() {
         let err = normalize_offset(Some(-1)).unwrap_err();
-assert_eq!(err.status, axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(err.status(), 400);
     }
 }

@@ -59,12 +59,11 @@ to non-critical email and push. Notifications over the cap are recorded as
   down only reschedules its own rows.
 * **Retries.** Transient failures retry with exponential backoff: 30s, 1m,
   2m ... capped at 1h, for up to 8 attempts. Retryable outcomes are 5xx
-  responses, 429 (rate limited), transport errors and send timeouts. Every
-  other non-2xx response (e.g. 400, 408, 422) and a missing address on file
-  are permanent: the row moves to `dead` on that attempt. A row that fails
-  its 8th attempt also moves to `dead`. The delivery row records the final
-  status and the last error. Webhooks follow different rules; see
-  [Webhook retries](#webhook-retries).
+  responses, 408 (request timeout), 429 (rate limited) and transport errors.
+  Permanent failures — any other 4xx response (e.g. 400, 422), a missing
+  address on file, or exhausted retries — are moved to `dead` immediately
+  without consuming the retry budget. The delivery row records the final
+  status and the reason retrying stopped.
 * **Attempt log.** Every attempt is written to `notification_attempts` with
   its outcome (`delivered`, `transient_failure`, `permanent_failure`,
   `timeout`).
@@ -116,35 +115,3 @@ module's event-to-description mapping. It is never supplied by the caller, so
 a consumer can announce the event to a user without interpreting the machine
 identifier. An event type that has no mapping is rejected loudly rather than
 emitted with an empty description.
-
-### Webhook retries
-
-Settlement webhooks (`src/settlement_webhooks.rs`) have their own retry
-policy, separate from the email and push policy above. The defaults come from
-`WebhookConfig::default`:
-
-| Parameter | Default |
-|---|---|
-| Maximum attempts (`max_attempts`) | 12, including the first |
-| Delay after the first failure (`base_backoff_ms`) | 1s |
-| Growth | doubles after every failure: 1s, 2s, 4s ... |
-| Longest delay (`max_backoff_ms`) | 1h |
-
-With these defaults the last delay is 1,024s (about 17 minutes), so the 1h cap
-is never reached, and a delivery is given up about 34 minutes after its first
-attempt. There is no jitter, and a `Retry-After` header from the endpoint is
-ignored.
-
-| Endpoint response | What happens |
-|---|---|
-| 2xx | Delivered. |
-| 410 | Not retried. The subscription is `disabled`. |
-| 3xx | Retried. Redirects are not followed. |
-| Any other 4xx, including 400, 401, 404, 408 and 429 | Retried. |
-| 5xx | Retried. |
-| Network error or timeout | Retried. |
-
-Deliveries to a subscription are sent strictly in order, so later events wait
-while one is being retried. When the 12th attempt fails, the delivery is marked
-`dead` and the subscription is `suspended`. No event is skipped: later events
-stay queued until an operator calls `WebhookService::resume`.

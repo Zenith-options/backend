@@ -333,12 +333,3 @@ MIT © Zenith Protocol Contributors
 
 <!-- handsoff-issue-519 -->
 - #519: Startup loads the entire contract metadata table into memory
-
-<!-- handsoff-issue-600 -->
-- #600: Indexer backfill logs nothing when it skips a malformed block
-
-<!-- handsoff-issue-601 -->
-- #601: Worker job failures are logged without the job name or attempt number
-
-<!-- handsoff-issue-540 -->
-- #540: `docs/chain-operations.md` describes alerting thresholds that no longer match the code

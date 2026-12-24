@@ -35,7 +35,18 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["--worker"]
           env:
-            {{- include "zenith-backend.env" . | nindent 12 }}
+            - name: APP_ROLE
+              value: worker
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenith-backend.runtimeSecretName" . }}
+                  key: {{ .Values.database.urlKey }}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "zenith-backend.runtimeSecretName" . }}
+                  key: {{ .Values.redis.urlKey }}
           {{- if .Values.persistence.enabled }}
           volumeMounts:
             - name: database

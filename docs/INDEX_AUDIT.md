@@ -65,4 +65,3 @@ Relative links below resolve from this file's location (`docs/`).
 ### Runbooks
 
 - [Restore](runbooks/restore.md)
-- [Log diagnostics](runbooks/log-diagnostics.md)

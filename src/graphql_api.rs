@@ -286,8 +286,7 @@ fn option_chain(spot: f64, base_volatility: f64, expiry_days: f64) -> Vec<Option
                 t,
                 r: 0.05,
                 is_call: true,
-            })
-            .ok()?;
+            });
             let put = black_scholes(&BSInputs {
                 spot,
                 strike,
@@ -295,8 +294,7 @@ fn option_chain(spot: f64, base_volatility: f64, expiry_days: f64) -> Vec<Option
                 t,
                 r: 0.05,
                 is_call: false,
-            })
-            .ok()?;
+            });
             Some(OptionChainEntry {
                 strike,
                 expiry_days,

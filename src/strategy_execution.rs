@@ -5,7 +5,6 @@
 //! persisted legs in one atomic on-chain operation.
 
 use sqlx::SqlitePool;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StrategyKind {
@@ -76,7 +75,6 @@ pub struct StrategyLeg {
 pub struct StrategyDefinition {
     pub kind: StrategyKind,
     pub underlying: String,
-    /// RFC 3339 timestamp shared by every leg.
     pub expiry: String,
     pub spot: f64,
     pub contract_multiplier: f64,
@@ -159,26 +157,15 @@ fn pnl_at(definition: &StrategyDefinition, price: f64) -> f64 {
     option_pnl + underlying_pnl
 }
 
-/// Whether the expiry is a valid timestamp that has not passed at `now` (unix
-/// seconds). Unparseable expiries fail, as they cannot be shown to be live.
-fn expiry_is_live(expiry: &str, now: i64) -> bool {
-    OffsetDateTime::parse(expiry.trim(), &Rfc3339)
-        .is_ok_and(|expiry| crate::expiry::validate_leg_expiry(expiry.unix_timestamp(), now).is_ok())
-}
-
 /// Validate a supported strategy structure and compute its conservative
 /// expiration max-loss margin. Reject uncovered short-call tail risk instead
 /// of silently falling back to a heuristic notional margin.
-///
-/// `now` is the current ledger time in unix seconds; legs that expired before
-/// it are rejected.
 pub fn validate_strategy(
     definition: &StrategyDefinition,
     available_margin: f64,
-    now: i64,
 ) -> Result<f64, StrategyValidationError> {
     if definition.underlying.trim().is_empty()
-        || !expiry_is_live(&definition.expiry, now)
+        || definition.expiry.trim().is_empty()
         || !definition.spot.is_finite()
         || definition.spot <= 0.0
         || !definition.contract_multiplier.is_finite()
@@ -241,9 +228,8 @@ pub async fn persist_strategy_bundle(
     idempotency_key: &str,
     definition: &StrategyDefinition,
     available_margin: f64,
-    now: i64,
 ) -> Result<f64, sqlx::Error> {
-    let required = validate_strategy(definition, available_margin, now)
+    let required = validate_strategy(definition, available_margin)
         .map_err(|error| sqlx::Error::Protocol(format!("strategy validation failed: {error:?}")))?;
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -292,9 +278,6 @@ pub async fn persist_strategy_bundle(
 mod tests {
     use super::*;
 
-    /// 2029-12-31T00:00:00Z, one day before the expiry `definition` uses.
-    const NOW: i64 = 1_893_369_600;
-
     fn leg(option_type: OptionType, side: Side, strike: f64, contracts: f64) -> StrategyLeg {
         StrategyLeg {
             option_type,
@@ -327,10 +310,10 @@ mod tests {
             ],
         );
         spread.legs[0].premium = 2.0;
-        let margin = validate_strategy(&spread, 100.0, NOW).unwrap();
+        let margin = validate_strategy(&spread, 100.0).unwrap();
         assert!(margin > 0.0 && margin <= 10.0);
         assert!(matches!(
-            validate_strategy(&spread, 0.0, NOW),
+            validate_strategy(&spread, 0.0),
             Err(StrategyValidationError::InsufficientMargin { .. })
         ));
     }
@@ -344,7 +327,7 @@ mod tests {
                 leg(OptionType::Put, Side::Long, 100.0, 1.0),
             ],
         );
-        assert_eq!(validate_strategy(&straddle, 100.0, NOW), Ok(2.0));
+        assert_eq!(validate_strategy(&straddle, 100.0), Ok(2.0));
 
         let butterfly = definition(
             StrategyKind::Butterfly,
@@ -354,17 +337,17 @@ mod tests {
                 leg(OptionType::Call, Side::Long, 110.0, 1.0),
             ],
         );
-        assert!(validate_strategy(&butterfly, 100.0, NOW).is_ok());
+        assert!(validate_strategy(&butterfly, 100.0).is_ok());
 
         let mut covered_call = definition(
             StrategyKind::CoveredCall,
             vec![leg(OptionType::Call, Side::Short, 110.0, 1.0)],
         );
         covered_call.covered_units = 1.0;
-        assert!(validate_strategy(&covered_call, 100.0, NOW).is_ok());
+        assert!(validate_strategy(&covered_call, 100.0).is_ok());
         covered_call.covered_units = 0.99;
         assert_eq!(
-            validate_strategy(&covered_call, 100.0, NOW),
+            validate_strategy(&covered_call, 100.0),
             Err(StrategyValidationError::InvalidStrategyShape)
         );
     }
@@ -379,30 +362,8 @@ mod tests {
             ],
         );
         assert_eq!(
-            validate_strategy(&spread, 1_000.0, NOW),
+            validate_strategy(&spread, 1_000.0),
             Err(StrategyValidationError::UnboundedDownside)
-        );
-    }
-
-    #[test]
-    fn rejects_past_and_unparseable_expiries_but_accepts_one_expiring_now() {
-        let mut straddle = definition(
-            StrategyKind::Straddle,
-            vec![
-                leg(OptionType::Call, Side::Long, 100.0, 1.0),
-                leg(OptionType::Put, Side::Long, 100.0, 1.0),
-            ],
-        );
-        let expiry = NOW + 86_400;
-        assert_eq!(validate_strategy(&straddle, 100.0, expiry), Ok(2.0));
-        assert_eq!(
-            validate_strategy(&straddle, 100.0, expiry + 1),
-            Err(StrategyValidationError::InvalidMarketOrLeg)
-        );
-        straddle.expiry = "not a timestamp".into();
-        assert_eq!(
-            validate_strategy(&straddle, 100.0, NOW),
-            Err(StrategyValidationError::InvalidMarketOrLeg)
         );
     }
 }

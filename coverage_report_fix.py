@@ -2,7 +2,6 @@
 # scripts/coverage_report.py - Issue #363
 # Enhanced error messages when crates are missing from config
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -65,23 +64,18 @@ def check_coverage_config(config_path="coverage-thresholds.json"):
     print(f"✓ All {len(crates)} workspace crates have coverage thresholds configured")
     return 0
 
-def parse_args(argv=None):
-    """Parse the command line; bad input prints usage to stderr and exits 2."""
-    parser = argparse.ArgumentParser(
-        description="Check that every workspace crate has a coverage threshold."
-    )
-    parser.add_argument(
-        "config_path",
-        metavar="coverage-thresholds.json",
-        help="path to the coverage thresholds JSON file",
-    )
-    args = parser.parse_args(argv)
-    try:
-        with open(args.config_path) as f:
-            f.read()
-    except (OSError, UnicodeDecodeError) as e:
-        parser.error(f"cannot read input file {args.config_path}: {e}")
-    return args
-
 if __name__ == "__main__":
-    sys.exit(check_coverage_config(parse_args().config_path))
+    if len(sys.argv) < 2:
+        print("Usage: coverage_report_fix.py <coverage-thresholds.json>")
+        sys.exit(1)
+    config_path = sys.argv[1]
+    if not Path(config_path).is_file():
+        print(f"ERROR: Input file not found: {config_path}")
+        sys.exit(1)
+    try:
+        with open(config_path) as f:
+            f.read(1)
+    except OSError as e:
+        print(f"ERROR: Cannot read input file {config_path}: {e}")
+        sys.exit(1)
+    sys.exit(check_coverage_config(config_path))

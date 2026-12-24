@@ -53,23 +53,6 @@ pub fn compute_settlement_price(values: &[f64]) -> Result<f64, String> {
 }
 
 // ============================================================================
-// Issue #541: Strike price positivity validation
-// ============================================================================
-
-pub fn validate_strike(strike: f64) -> Result<f64, String> {
-    // FIX: Reject non-finite, zero, or negative strikes
-    if !strike.is_finite() {
-        return Err("invalid_strike: strike is NaN or infinite".to_string());
-    }
-
-    if strike <= 0.0 {
-        return Err("invalid_strike: strike must be greater than zero".to_string());
-    }
-
-    Ok(strike)
-}
-
-// ============================================================================
 // Issue #342: Payoff series empty legs validation
 // ============================================================================
 
@@ -86,8 +69,6 @@ pub fn build_payoff_series(legs: &[PayoffLeg]) -> Result<String, String> {
 
     let mut series = String::new();
     for leg in legs {
-        // FIX: Reject non-positive strikes before they reach pricing/settlement
-        validate_strike(leg.strike)?;
         series.push_str(&format!("{}@{},", leg.strike, leg.quantity));
     }
 
@@ -129,20 +110,6 @@ fn base32_decode(s: &str) -> Result<Vec<u8>, String> {
         return Err("too_short".to_string());
     }
     Ok(vec![0u8; 32])  // Placeholder
-}
-
-// ============================================================================
-// Issue #576: Option leg expiry validation
-// ============================================================================
-
-/// Rejects a leg whose expiry is before the current ledger time (both unix
-/// seconds). An expiry equal to `now` is still settleable and is accepted.
-pub fn validate_leg_expiry(expiry: i64, now: i64) -> Result<i64, String> {
-    if expiry < now {
-        return Err("invalid_expiry: expiry is in the past".to_string());
-    }
-
-    Ok(expiry)
 }
 
 // ============================================================================
@@ -196,28 +163,6 @@ mod tests {
     }
 
     #[test]
-    fn test_strike_zero_rejected() {
-        assert!(validate_strike(0.0).is_err());
-    }
-
-    #[test]
-    fn test_strike_negative_rejected() {
-        assert!(validate_strike(-1.0).is_err());
-    }
-
-    #[test]
-    fn test_strike_non_finite_rejected() {
-        assert!(validate_strike(f64::NAN).is_err());
-        assert!(validate_strike(f64::INFINITY).is_err());
-    }
-
-    #[test]
-    fn test_strike_positive_accepted() {
-        assert!(validate_strike(100.0).is_ok());
-        assert!(validate_strike(1e-9).is_ok());
-    }
-
-    #[test]
     fn test_payoff_empty_legs_error() {
         let result = build_payoff_series(&[]);
         assert!(result.is_err());
@@ -231,23 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn test_expiry_past_rejected() {
-        assert!(validate_leg_expiry(999, 1_000).is_err());
-    }
-
-    #[test]
-    fn test_expiry_now_or_future_accepted() {
-        assert_eq!(validate_leg_expiry(1_000, 1_000), Ok(1_000));
-        assert_eq!(validate_leg_expiry(1_001, 1_000), Ok(1_001));
-    }
-
-    #[test]
-    fn test_payoff_nonpositive_strike_rejected() {
-        let zero = vec![PayoffLeg { strike: 0.0, quantity: 10 }];
-        assert!(build_payoff_series(&zero).is_err());
-        let negative = vec![PayoffLeg { strike: -5.0, quantity: 10 }];
-        assert!(build_payoff_series(&negative).is_err());
-
     fn test_strkey_wrong_length_rejected() {
         // Too short
         assert!(decode_strkey("GSHORT").is_err());

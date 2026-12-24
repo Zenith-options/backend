@@ -108,15 +108,14 @@ fn price_spec(
     let Some(base_vol) = vols.get(&spec.underlying) else {
         return fail("unknown_underlying", format!("unknown underlying \"{}\"", spec.underlying));
     };
-    black_scholes(&BSInputs {
+    Ok(black_scholes(&BSInputs {
         spot: *spot,
         strike: spec.strike,
         vol: smile_vol(*base_vol, spec.strike / spot),
         t: spec.expiry_days / 365.0,
         r: 0.05,
         is_call,
-    })
-    .map_err(|e| BatchItemError { code: "invalid_expiry", message: e.to_string() })
+    }))
 }
 
 fn eval_item(spec: PriceSpec, prices: &std::collections::HashMap<String, f64>, vols: &std::collections::HashMap<String, f64>) -> BatchItem<BSResult> {

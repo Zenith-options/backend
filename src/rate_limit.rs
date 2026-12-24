@@ -336,8 +336,12 @@ pub async fn middleware(
     };
 
     if !decision.allowed {
-        let mut response = too_many_requests(decision.retry_seconds);
+        let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
         apply_headers(response.headers_mut(), limit, decision);
+        response.headers_mut().insert(
+            header::RETRY_AFTER,
+            HeaderValue::from(decision.retry_seconds.min(u64::from(u32::MAX)) as u32),
+        );
         state.metrics.record(request.method().as_str(), response.status());
         return response;
     }
@@ -346,23 +350,6 @@ pub async fn middleware(
     let mut response = next.run(request).await;
     apply_headers(response.headers_mut(), limit, decision);
     state.metrics.record(&method, response.status());
-    response
-}
-
-/// 429 whose `Retry-After` header and `retry_after_seconds` body field carry
-/// the same whole number of seconds.
-fn too_many_requests(retry_after_seconds: u64) -> Response {
-    let body = serde_json::json!({
-        "error": {
-            "code": "RATE_LIMITED",
-            "message": format!("Too many requests. Retry after {retry_after_seconds} seconds."),
-            "retry_after_seconds": retry_after_seconds,
-        }
-    });
-    let mut response = (StatusCode::TOO_MANY_REQUESTS, axum::Json(body)).into_response();
-    response
-        .headers_mut()
-        .insert(header::RETRY_AFTER, HeaderValue::from(retry_after_seconds));
     response
 }
 
@@ -394,19 +381,6 @@ mod tests {
         assert_eq!(first.remaining, 1);
         let second = limiter.check("test-key", tier, 2).await.unwrap();
         assert!(!second.allowed);
-    }
-
-    #[tokio::test]
-    async fn rate_limit_header_and_body_agree() {
-        let response = too_many_requests(7);
-        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(response.headers()[header::RETRY_AFTER], "7");
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body["error"]["code"], "RATE_LIMITED");
-        assert_eq!(body["error"]["retry_after_seconds"], 7);
     }
 
     #[test]

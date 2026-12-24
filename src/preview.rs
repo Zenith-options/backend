@@ -190,7 +190,6 @@ pub async fn preview_settlement(
                 r: 0.05,
                 is_call: option_type == "call",
             })
-            .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?
             .premium;
             let collateral = if position_type == "short" {
                 if option_type == "call" {
@@ -315,7 +314,6 @@ fn close_cashflow(
         r: 0.05,
         is_call: position.option_type == "call",
     })
-    .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?
     .premium;
     let side = if position.position_type == "short" {
         -1.0
@@ -349,7 +347,6 @@ fn margin_required(
                 r: 0.05,
                 is_call: position.option_type == "call",
             })
-            .ok()?
             .premium;
             Some((spot, vol, signed_contracts, base))
         })
@@ -368,7 +365,6 @@ fn margin_required(
                     r: 0.05,
                     is_call: position.option_type == "call",
                 })
-                .ok()?
                 .premium;
                 pnl += (shocked - base) * signed_contracts;
             }

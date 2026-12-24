@@ -732,9 +732,6 @@ pub fn router(db: SqlitePool, admin_token: Option<String>) -> Router {
     Router::new()
         .route("/", get(list_handler))
         .route("/:id", get(get_handler))
-        // Mounted with `nest_service`, so the parent's fallbacks don't apply.
-        .fallback(crate::error::route_not_found)
-        .method_not_allowed_fallback(crate::error::method_not_allowed)
         .with_state(ApiState {
             store: ForensicsStore::new(db),
             admin_token: admin_token.filter(|t| !t.is_empty()).map(Arc::from),

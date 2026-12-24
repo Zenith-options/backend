@@ -26,32 +26,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -84,32 +64,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -152,7 +112,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -162,7 +122,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -172,37 +132,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -236,22 +166,12 @@
           "204": {
             "description": "Alert deleted"
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -261,17 +181,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -297,26 +207,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -361,37 +251,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -431,7 +291,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -441,37 +301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -488,7 +318,7 @@
         "parameters": [
           {
             "name": "underlying",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -496,7 +326,7 @@
           },
           {
             "name": "expiry_days",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -518,35 +348,8 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Unknown underlying",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Unknown underlying"
           }
         }
       }
@@ -579,35 +382,8 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Unknown underlying",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Unknown underlying"
           }
         }
       }
@@ -617,27 +393,26 @@
         "tags": [
           "crate::history"
         ],
-        "summary": "The trade ledger is just closed/rolled rows from `positions` \u2014 there's\nno separate append-only history table, since a position's own status\ntransition already records everything a ledger entry needs.",
-        "description": "`stats` is always computed over the FULL history regardless of\nlimit/offset \u2014 pagination only applies to which rows `trades` returns,\nsince a win/loss/pnl summary that changed depending on which page you\nrequested would be actively misleading.",
+        "summary": "The trade ledger is just closed/rolled rows from `positions` — there's\nno separate append-only history table, since a position's own status\ntransition already records everything a ledger entry needs.",
+        "description": "`stats` is always computed over the FULL history regardless of\nlimit/offset — pagination only applies to which rows `trades` returns,\nsince a win/loss/pnl summary that changed depending on which page you\nrequested would be actively misleading.",
         "operationId": "get_history",
         "parameters": [
           {
             "name": "limit",
-            "in": "query",
-            "required": false,
+            "in": "path",
+            "required": true,
             "schema": {
               "type": [
                 "integer",
                 "null"
               ],
-              "format": "int64",
-              "minimum": 1
+              "format": "int64"
             }
           },
           {
             "name": "offset",
-            "in": "query",
-            "required": false,
+            "in": "path",
+            "required": true,
             "schema": {
               "type": [
                 "integer",
@@ -658,32 +433,12 @@
               }
             }
           },
-"400": {
-            "description": "Invalid pagination parameter",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -705,7 +460,7 @@
         "parameters": [
           {
             "name": "underlying",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -713,7 +468,7 @@
           },
           {
             "name": "strike",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -722,7 +477,7 @@
           },
           {
             "name": "expiry_days",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -731,7 +486,7 @@
           },
           {
             "name": "option_type",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -739,7 +494,7 @@
           },
           {
             "name": "market_price",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -758,45 +513,11 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Unknown underlying",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Unknown underlying"
           },
           "422": {
-            "description": "Market price is below intrinsic value",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Market price is below intrinsic value"
           }
         }
       }
@@ -813,26 +534,6 @@
             "content": {
               "application/json": {}
             }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -842,7 +543,7 @@
         "tags": [
           "crate::positions"
         ],
-        "summary": "Sums each open position's current Greeks, flipping sign for short\npositions \u2014 ported from the frontend's aggregateGreeks().",
+        "summary": "Sums each open position's current Greeks, flipping sign for short\npositions — ported from the frontend's aggregateGreeks().",
         "operationId": "get_portfolio_greeks",
         "responses": {
           "200": {
@@ -855,32 +556,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -898,7 +579,7 @@
         "tags": [
           "crate::payoff"
         ],
-        "summary": "Stateless P&L math over caller-supplied legs (no pricing lookup, no\nauth) \u2014 the frontend's strategy builder already has each leg's\npremium from a prior /api/v1/price call before it needs this.",
+        "summary": "Stateless P&L math over caller-supplied legs (no pricing lookup, no\nauth) — the frontend's strategy builder already has each leg's\npremium from a prior /api/v1/price call before it needs this.",
         "operationId": "post_payoff",
         "requestBody": {
           "content": {
@@ -926,17 +607,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -949,14 +620,14 @@
         "tags": [
           "crate::positions"
         ],
-        "summary": "Response shape is still a bare JSON array (unchanged, since the\nfrontend already consumes it that way) \u2014 total count and whether more\npages exist ride along as `X-Total-Count`/`X-Has-More` response\nheaders instead, the same pattern GitHub's API uses for exactly this\nreason: it lets pagination metadata arrive without breaking existing\ncallers that expect the body to just be the list.",
+        "summary": "Response shape is still a bare JSON array (unchanged, since the\nfrontend already consumes it that way) — total count and whether more\npages exist ride along as `X-Total-Count`/`X-Has-More` response\nheaders instead, the same pattern GitHub's API uses for exactly this\nreason: it lets pagination metadata arrive without breaking existing\ncallers that expect the body to just be the list.",
         "operationId": "list_positions",
         "parameters": [
           {
             "name": "status",
-"in": "query",
+            "in": "path",
             "description": "\"open\" | \"closed\" | \"rolled\" — omit to return every status.",
-            "required": false,
+            "required": true,
             "schema": {
               "type": [
                 "string",
@@ -966,9 +637,9 @@
           },
           {
             "name": "strategy_id",
-"in": "query",
+            "in": "path",
             "description": "Restrict to the legs of one multi-leg strategy — omit for everything.",
-            "required": false,
+            "required": true,
             "schema": {
               "type": [
                 "string",
@@ -978,22 +649,21 @@
           },
           {
             "name": "limit",
-            "in": "query",
+            "in": "path",
             "description": "Defaults to DEFAULT_LIST_LIMIT, capped at MAX_LIST_LIMIT regardless\nof what the caller asks for.",
-            "required": false,
+            "required": true,
             "schema": {
               "type": [
                 "integer",
                 "null"
               ],
-              "format": "int64",
-              "minimum": 1
+              "format": "int64"
             }
           },
           {
             "name": "offset",
-            "in": "query",
-            "required": false,
+            "in": "path",
+            "required": true,
             "schema": {
               "type": [
                 "integer",
@@ -1017,32 +687,12 @@
               }
             }
           },
-"400": {
-            "description": "Invalid pagination parameter",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1066,30 +716,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OpenPositionRequest"
-},
-              "examples": {
-                "call": {
-                  "summary": "Open a long call",
-                  "value": {
-                    "underlying": "XLM",
-                    "strike": 0.12,
-                    "expiry_days": 30,
-                    "option_type": "call",
-                    "position_type": "long",
-                    "contracts": 10
-                  }
-                },
-                "put": {
-                  "summary": "Open a short put",
-                  "value": {
-                    "underlying": "BTC",
-                    "strike": 70000,
-                    "expiry_days": 90,
-                    "option_type": "put",
-                    "position_type": "short",
-                    "contracts": 1
-                  }
-                }
               }
             }
           },
@@ -1111,7 +737,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1121,7 +747,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1131,37 +757,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1202,22 +798,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1227,37 +813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1275,7 +831,7 @@
         "tags": [
           "crate::positions"
         ],
-        "summary": "Closes the given position and immediately opens its replacement (same\nunderlying/option_type/position_type/contracts, new strike and expiry)\nas one atomic transaction \u2014 either both happen or neither does.",
+        "summary": "Closes the given position and immediately opens its replacement (same\nunderlying/option_type/position_type/contracts, new strike and expiry)\nas one atomic transaction — either both happen or neither does.",
         "operationId": "roll_position",
         "parameters": [
           {
@@ -1293,15 +849,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RollPositionRequest"
-},
-              "examples": {
-                "roll": {
-                  "summary": "Roll to a new strike and expiry",
-                  "value": {
-                    "new_strike": 110,
-                    "new_expiry_days": 60
-                  }
-                }
               }
             }
           },
@@ -1323,7 +870,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1333,7 +880,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1343,37 +890,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1395,7 +912,7 @@
         "parameters": [
           {
             "name": "underlying",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -1403,7 +920,7 @@
           },
           {
             "name": "strike",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -1412,7 +929,7 @@
           },
           {
             "name": "expiry_days",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "number",
@@ -1421,7 +938,7 @@
           },
           {
             "name": "option_type",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string"
@@ -1439,35 +956,8 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "Unknown underlying",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Unknown underlying"
           }
         }
       }
@@ -1478,26 +968,6 @@
         "responses": {
           "200": {
             "description": "Current keeper bounty balance and completed job accruals."
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -1508,26 +978,6 @@
         "responses": {
           "200": {
             "description": "Account, positions, and settlement activity for the authenticated wallet."
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -1539,35 +989,8 @@
           "202": {
             "description": "Off-chain operational data erased; financial records and pseudonymous anchors retained."
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "409": {
-            "description": "Erasure blocked while an open position exists.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Erasure blocked while an open position exists."
           }
         }
       }
@@ -1599,10 +1022,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "csv",
-                "pdf"
-              ]
+              "enum": ["csv", "pdf"]
             }
           },
           {
@@ -1617,35 +1037,8 @@
           "200": {
             "description": "Deterministic CSV/PDF statement or single-record confirmation."
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "413": {
-            "description": "Requested statement exceeds the record cap.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "description": "Requested statement exceeds the record cap."
           }
         }
       }
@@ -1663,26 +1056,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SpotResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1706,26 +1079,6 @@
                 }
               }
             }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -1735,7 +1088,7 @@
         "tags": [
           "crate::strategies"
         ],
-        "summary": "Lists every multi-leg strategy for the wallet, newest-first by the\nopened_at of its first leg, with aggregate realized/unrealized P&L\nacross all of its legs. Plain single-leg positions (strategy_id NULL)\naren't strategies and don't show up here \u2014 see /api/v1/positions for\nthose.",
+        "summary": "Lists every multi-leg strategy for the wallet, newest-first by the\nopened_at of its first leg, with aggregate realized/unrealized P&L\nacross all of its legs. Plain single-leg positions (strategy_id NULL)\naren't strategies and don't show up here — see /api/v1/positions for\nthose.",
         "operationId": "list_strategies",
         "responses": {
           "200": {
@@ -1751,32 +1104,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1794,7 +1127,7 @@
         "tags": [
           "crate::strategies"
         ],
-        "summary": "Opens every leg of a multi-leg strategy (straddle, spread, iron\ncondor, ...) as one atomic transaction under a shared strategy_id \u2014\neither all legs open or none do, so a mid-strategy insufficient-funds\nrejection can't leave a naked partial position behind.",
+        "summary": "Opens every leg of a multi-leg strategy (straddle, spread, iron\ncondor, ...) as one atomic transaction under a shared strategy_id —\neither all legs open or none do, so a mid-strategy insufficient-funds\nrejection can't leave a naked partial position behind.",
         "operationId": "execute_strategy",
         "requestBody": {
           "content": {
@@ -1825,7 +1158,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1835,7 +1168,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1845,37 +1178,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1916,22 +1219,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1941,17 +1234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1969,7 +1252,7 @@
         "tags": [
           "crate::strategies"
         ],
-        "summary": "Closes every currently-open leg of a strategy in one atomic\ntransaction \u2014 either every open leg closes or none do, mirroring\nexecute_strategy's all-or-nothing open. Legs already closed or rolled\nare left as-is; a roll's replacement leg (same strategy_id) still gets\nclosed normally.",
+        "summary": "Closes every currently-open leg of a strategy in one atomic\ntransaction — either every open leg closes or none do, mirroring\nexecute_strategy's all-or-nothing open. Legs already closed or rolled\nare left as-is; a roll's replacement leg (same strategy_id) still gets\nclosed normally.",
         "operationId": "close_strategy",
         "parameters": [
           {
@@ -1996,22 +1279,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2021,37 +1294,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2084,32 +1327,12 @@
               }
             }
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2140,22 +1363,12 @@
           "201": {
             "description": "Watchlist item added"
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2165,37 +1378,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Whole seconds to wait before retrying",
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2229,22 +1412,12 @@
           "204": {
             "description": "Watchlist item removed"
           },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2254,17 +1427,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2286,26 +1449,6 @@
         "responses": {
           "101": {
             "description": "WebSocket stream of spot-price snapshots"
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -2315,7 +1458,7 @@
         "tags": [
           "crate"
         ],
-        "summary": "Pings the database as part of the health check \u2014 a load balancer or\norchestrator should see this fail (and stop routing traffic here) if\nthe pool is exhausted or the file's gone missing, not just get a\nhollow \"ok\" that only proves the HTTP server itself is up.",
+        "summary": "Pings the database as part of the health check — a load balancer or\norchestrator should see this fail (and stop routing traffic here) if\nthe pool is exhausted or the file's gone missing, not just get a\nhollow \"ok\" that only proves the HTTP server itself is up.",
         "operationId": "health",
         "responses": {
           "200": {
@@ -2324,26 +1467,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2560,50 +1683,14 @@
           }
         }
       },
-      "Error": {
+      "ErrorResponse": {
         "type": "object",
-        "description": "Envelope returned for every error response.",
         "required": [
           "error"
         ],
         "properties": {
           "error": {
-            "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Stable, machine-readable error code.",
-                "example": "NOT_FOUND"
-              },
-              "message": {
-                "type": "string",
-                "description": "Human-readable description, suitable for announcing to the user."
-              },
-              "fields": {
-                "type": "array",
-                "description": "Failing request fields. Only present for validation errors.",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "field",
-                    "reason"
-                  ],
-                  "properties": {
-                    "field": {
-                      "type": "string",
-                      "description": "Name of the failing request field."
-                    },
-                    "reason": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
+            "type": "string"
           }
         }
       },
@@ -2728,7 +1815,7 @@
         "properties": {
           "has_more": {
             "type": "boolean",
-            "description": "Whether requesting the next `offset` would return more trades.\n`stats.trade_count` already IS the total across all pages, so\nunlike list_positions this doesn't need a separate response\nheader \u2014 it's just another field on an already-object-shaped body."
+            "description": "Whether requesting the next `offset` would return more trades.\n`stats.trade_count` already IS the total across all pages, so\nunlike list_positions this doesn't need a separate response\nheader — it's just another field on an already-object-shaped body."
           },
           "stats": {
             "$ref": "#/components/schemas/HistoryStats"
@@ -2819,7 +1906,6 @@
               "null"
             ],
             "format": "int64",
-            "minimum": 1,
             "description": "Defaults to DEFAULT_LIST_LIMIT, capped at MAX_LIST_LIMIT regardless\nof what the caller asks for."
           },
           "offset": {
@@ -2834,14 +1920,14 @@
               "string",
               "null"
             ],
-            "description": "\"open\" | \"closed\" | \"rolled\" \u2014 omit to return every status."
+            "description": "\"open\" | \"closed\" | \"rolled\" — omit to return every status."
           },
           "strategy_id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Restrict to the legs of one multi-leg strategy \u2014 omit for everything."
+            "description": "Restrict to the legs of one multi-leg strategy — omit for everything."
           }
         }
       },
@@ -2902,18 +1988,10 @@
             "format": "double"
           },
           "option_type": {
-            "type": "string",
-            "enum": [
-              "call",
-              "put"
-            ]
+            "type": "string"
           },
           "position_type": {
-            "type": "string",
-            "enum": [
-              "long",
-              "short"
-            ]
+            "type": "string"
           },
           "strike": {
             "type": "number",

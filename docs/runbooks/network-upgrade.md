@@ -29,7 +29,6 @@ The gate decides:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SOROBAN_RPC_URL` | unset | RPC endpoint the backend connects to; chain configuration is off while it is unset |
 | `ZENITH_EXPECTED_NETWORK_PASSPHRASE` | unset | refuse to run if the RPC is on a different network |
 | `ZENITH_CONTRACT_SDK_VERSION` | `22.0.0` | informational, shown in findings |
 | `ZENITH_CONTRACT_MIN_PROTOCOL` | `22` | lowest supported network protocol |
@@ -37,8 +36,6 @@ The gate decides:
 | `ZENITH_SCHEDULED_UPGRADE` | unset | `<protocol>@<unix-seconds>` of an announced upgrade |
 | `ZENITH_UPGRADE_DEPLOY_FREEZE_SECS` | `86400` | deploys freeze this long before an unsupported upgrade |
 | `ZENITH_PROTOCOL_WEBHOOK_URL` | unset | receives every operator signal as JSON |
-
-`rpc_endpoint` is not read; deployments that still set it must rename it to `SOROBAN_RPC_URL`.
 
 ## Operator signals
 

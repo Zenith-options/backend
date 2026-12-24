@@ -21,23 +21,21 @@ the metadata and commit the result:
 ```bash
 # point at a database that has had all migrations applied
 DATABASE_URL=sqlite://zenith.db sqlx migrate run   # first time only
-DATABASE_URL=sqlite://zenith.db make sqlx-prepare
+DATABASE_URL=sqlite://zenith.db cargo sqlx prepare
 ```
 
-`make sqlx-prepare` wraps `cargo sqlx prepare --workspace`. It
-re-describes every macro query against the live
+`cargo sqlx prepare` re-describes every macro query against the live
 database and rewrites `.sqlx/`. Commit the changed `query-*.json` files
 alongside the code change.
 
-The target fails fast with a clear message if `DATABASE_URL` is unset, and
-puts the previous `.sqlx/` back if regeneration fails or is interrupted.
-`make setup` runs it for you when `DATABASE_URL` is set in the environment;
-otherwise it leaves the cache alone and prints the command to run.
+You can also run `make sqlx-prepare` (with `DATABASE_URL` exported in your
+shell), which wraps `cargo sqlx prepare --workspace` and fails fast with a
+clear message if `DATABASE_URL` is unset.
 
 CI runs `cargo sqlx prepare --check` against a freshly migrated database on
 every push/PR. It fails if `.sqlx/` is missing a query or if any metadata
 file differs from what the live database describes — i.e. exactly when you
-forgot to run `make sqlx-prepare`.
+forgot to run `cargo sqlx prepare`.
 
 ## Regenerating the cache
 
@@ -48,7 +46,7 @@ for query ...`). That means `.sqlx/` no longer matches the query string.
 To fix it, regenerate the cache against a migrated database:
 
 ```bash
-DATABASE_URL=sqlite://zenith.db make sqlx-prepare
+DATABASE_URL=sqlite://zenith.db cargo sqlx prepare
 ```
 
 Then rebuild offline:

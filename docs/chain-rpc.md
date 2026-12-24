@@ -4,8 +4,6 @@ Chain configuration is optional. Set `SOROBAN_RPC_URL`, `STELLAR_NETWORK_PASSPHR
 
 The transport bounds concurrent requests, applies full-jitter exponential backoff within an overall budget, and opens its shared circuit after a configured consecutive-failure threshold. Only idempotent reads are retryable. `sendTransaction` is intentionally never retried automatically.
 
-Each call is one HTTP request; the transport does not combine calls. For how many requests a backfill makes, see [chain-costs.md](chain-costs.md#rpc-request-cost-of-indexing-and-backfill).
-
 ## Retry policy
 
 The retry count, backoff, and retried error classes below are the values the RPC client actually uses; tune timeouts against these, not against any older figures.

@@ -52,30 +52,6 @@ pub(crate) fn format_unix_secs(total_secs: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.000Z")
 }
 
-/// Trims surrounding whitespace from a wallet address, returning `None`
-/// when nothing but whitespace (or nothing at all) was supplied. Clients
-/// that copy-paste an address often carry leading/trailing whitespace;
-/// canonicalising here keeps the nonce row, the verify lookup, and the
-/// account/session rows keyed by the same clean address.
-pub(crate) fn normalize_wallet_address(wallet_address: &str) -> Option<&str> {
-    let trimmed = wallet_address.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
-    }
-}
-
-/// Builds the canonical sign-in message for a nonce. The address is
-/// trimmed (and rejected when empty after trimming) before the message
-/// is built, so a padded address yields exactly the same message as the
-/// clean one. The message format itself is unchanged for clean
-/// addresses: `Sign in to Zenith\nNonce: <hex>`.
-pub fn build_auth_nonce_message(wallet_address: &str, nonce: &str) -> Option<String> {
-    normalize_wallet_address(wallet_address)?;
-    Some(format!("Sign in to Zenith\nNonce: {nonce}"))
-}
-
 #[derive(Deserialize, Validate)]
 pub struct NonceRequest {
     #[validate(length(min = 1, max = 64))]
@@ -88,59 +64,24 @@ pub struct NonceResponse {
     pub message: String,
 }
 
-/// Trims surrounding whitespace (a common copy-paste artefact) from a wallet
-/// address and rejects addresses that are empty once trimmed. Both auth
-/// endpoints go through this, so the nonce is stored and looked up under the
-/// same address however the client padded it.
-fn normalize_wallet_address(wallet_address: &str) -> Result<&str, AppError> {
-    let trimmed = wallet_address.trim();
-    if trimmed.is_empty() {
-        return Err(AppError::validation("wallet_address", "must not be empty"));
-    }
-    Ok(trimmed)
-}
-
-/// A sign-in challenge: the message to sign and the clean address it is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NonceMessage {
-    pub wallet_address: String,
-    pub message: String,
-}
-
-/// Builds the canonical sign-in message for `wallet_address`. The address is
-/// not part of the signed text; it is returned normalized so callers bind the
-/// nonce to the clean form.
-pub fn build_nonce_message(wallet_address: &str, nonce: &str) -> Result<NonceMessage, AppError> {
-    Ok(NonceMessage {
-        wallet_address: normalize_wallet_address(wallet_address)?.to_string(),
-        message: format!("Sign in to Zenith\nNonce: {nonce}"),
-    })
-}
-
 pub async fn post_nonce(
     State(state): State<AppState>,
     ValidatedJson(req): ValidatedJson<NonceRequest>,
 ) -> Result<Json<NonceResponse>, AppError> {
-let nonce = random_token_hex(16);
-    let NonceMessage {
-        wallet_address,
-        message,
-    } = build_nonce_message(&req.wallet_address, &nonce)?;
-    if crate::strkey::decode_stellar_public_key(&wallet_address).is_err() {
+    if crate::strkey::decode_stellar_public_key(&req.wallet_address).is_err() {
         return Err(AppError::new(
             StatusCode::BAD_REQUEST,
             "wallet_address is not a valid Stellar G... address",
         ));
     }
 
-let nonce = random_token_hex(16);
-    let message = build_auth_nonce_message(wallet_address, &nonce)
-        .expect("address already normalised above");
+    let nonce = random_token_hex(16);
+    let message = format!("Sign in to Zenith\nNonce: {nonce}");
     let expires_at = format_unix_secs(now_unix() + NONCE_TTL_SECS);
 
     sqlx::query("INSERT INTO auth_nonces (nonce, wallet_address, expires_at) VALUES (?, ?, ?)")
         .bind(&message)
-.bind(&wallet_address)
+        .bind(&req.wallet_address)
         .bind(&expires_at)
         .execute(&state.db)
         .await
@@ -233,18 +174,13 @@ pub struct VerifyResponse {
 pub async fn post_verify(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    AppJson(mut req): AppJson<VerifyRequest>,
+    AppJson(req): AppJson<VerifyRequest>,
 ) -> Result<Json<VerifyResponse>, AppError> {
-    let wallet_address = normalize_wallet_address(&req.wallet_address)
-        .ok_or_else(|| AppError::new(StatusCode::BAD_REQUEST, "wallet_address is empty"))?
-        .to_string();
-    req.wallet_address = normalize_wallet_address(&req.wallet_address)?.to_string();
-
     let expires_at: Option<String> = sqlx::query_scalar(
         "SELECT expires_at FROM auth_nonces WHERE nonce = ? AND wallet_address = ?",
     )
     .bind(&req.message)
-    .bind(&wallet_address)
+    .bind(&req.wallet_address)
     .fetch_optional(&state.db)
     .await
     .map_err(|e| db_error("look up auth nonce", e))?;
@@ -269,13 +205,10 @@ pub async fn post_verify(
 
     // Collect signatures to verify
     let mut sig_list: Vec<SignerSignature> = req.signatures.clone().unwrap_or_default();
-    for sig in &mut sig_list {
-        sig.public_key = sig.public_key.trim().to_string();
-    }
     if let Some(single_sig) = &req.signature {
         if sig_list.is_empty() {
             sig_list.push(SignerSignature {
-                public_key: wallet_address.clone(),
+                public_key: req.wallet_address.clone(),
                 signature: single_sig.clone(),
             });
         }
@@ -316,7 +249,7 @@ pub async fn post_verify(
 
     // Default signer configuration for single-sig or fallback account
     let default_signers = vec![AccountSigner {
-        key: wallet_address.clone(),
+        key: req.wallet_address.clone(),
         weight: 1,
     }];
     let threshold = 1;
@@ -331,7 +264,7 @@ pub async fn post_verify(
     sqlx::query(
         "INSERT INTO accounts (wallet_address) VALUES (?) ON CONFLICT(wallet_address) DO NOTHING",
     )
-    .bind(&wallet_address)
+    .bind(&req.wallet_address)
     .execute(&state.db)
     .await
     .map_err(|e| db_error("create or confirm account", e))?;
@@ -340,7 +273,7 @@ pub async fn post_verify(
     let session_expires_at = format_unix_secs(now_unix() + SESSION_TTL_SECS);
     sqlx::query("INSERT INTO sessions (token, wallet_address, expires_at) VALUES (?, ?, ?)")
         .bind(&token)
-        .bind(&wallet_address)
+        .bind(&req.wallet_address)
         .bind(&session_expires_at)
         .execute(&state.db)
         .await
@@ -353,7 +286,7 @@ pub async fn post_verify(
     let _ = sqlx::query(
         "INSERT INTO session_ips (wallet_address, ip, session_token, created_at) VALUES (?, ?, ?, ?)",
     )
-    .bind(&wallet_address)
+    .bind(&req.wallet_address)
     .bind(&ip)
     .bind(&token)
     .bind(format_unix_secs(now_unix()))
@@ -362,7 +295,7 @@ pub async fn post_verify(
 
     Ok(Json(VerifyResponse {
         token,
-        wallet_address,
+        wallet_address: req.wallet_address,
     }))
 }
 
@@ -704,67 +637,11 @@ pub async fn cleanup_expired_loop(db: sqlx::SqlitePool) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn auth_nonce_message_padded_address_matches_clean() {
-        let clean = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN";
-        let nonce = "deadbeef00112233445566778899aabb";
-        let expected = build_auth_nonce_message(clean, nonce).unwrap();
-        for padded in [
-            format!("  {clean}"),
-            format!("{clean}  "),
-            format!(" \t{clean}\n"),
-        ] {
-            assert_eq!(
-                build_auth_nonce_message(&padded, nonce).as_deref(),
-                Some(expected.as_str()),
-                "padded address {padded:?} must build the clean message"
-            );
-            assert_eq!(normalize_wallet_address(&padded), Some(clean));
-        }
-    }
-
-    #[test]
-    fn auth_nonce_message_rejects_whitespace_only_address() {
-        for blank in ["", " ", "   ", "\t\n "] {
-            assert_eq!(build_auth_nonce_message(blank, "deadbeef"), None);
-            assert_eq!(normalize_wallet_address(blank), None);
-        }
-    }
-
-    #[test]
-    fn auth_nonce_message_clean_address_format_unchanged() {
-        let clean = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN";
-        assert_eq!(
-            build_auth_nonce_message(clean, "deadbeef").as_deref(),
-            Some("Sign in to Zenith\nNonce: deadbeef")
-        );
-        assert_eq!(normalize_wallet_address(clean), Some(clean));
-    }
-
     async fn test_db() -> (sqlx::SqlitePool, std::path::PathBuf) {
         let db_path =
             std::env::temp_dir().join(format!("zenith-auth-test-{}.db", uuid::Uuid::new_v4()));
         let pool = crate::db::init_pool(&format!("sqlite://{}", db_path.display())).await;
         (pool, db_path)
-    }
-
-    #[test]
-    fn padded_address_builds_the_same_nonce_message_as_the_clean_one() {
-        let clean = build_nonce_message("GTEST", "abc123").unwrap();
-        assert_eq!(clean.wallet_address, "GTEST");
-        assert_eq!(clean.message, "Sign in to Zenith\nNonce: abc123");
-        for padded in ["  GTEST", "GTEST  ", "\t GTEST\r\n"] {
-            assert_eq!(build_nonce_message(padded, "abc123").unwrap(), clean);
-        }
-    }
-
-    #[test]
-    fn blank_address_is_rejected_by_the_nonce_message_builder() {
-        for blank in ["", "   ", "\t\n"] {
-            let err = build_nonce_message(blank, "abc123").unwrap_err();
-            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-            assert_eq!(err.code.as_deref(), Some("validation_failed"));
-        }
     }
 
     #[tokio::test]
