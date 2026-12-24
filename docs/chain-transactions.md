@@ -3,8 +3,8 @@
 Every invocation follows one path: allocate a source sequence, simulate,
 reject archived footprints or fees above the ceiling, assemble the
 authoritative footprint/auth entries, sign through an opaque signer, submit
-once, then persist and poll by hash. Ambiguous submission failures must
-query the hash before any operator retry.
+through the indexer's batched submission path, then persist and poll by hash.
+Ambiguous submission failures must query the hash before any operator retry.
 
 Prepared envelopes expire five ledgers after simulation. Fee bumps wrap an
 already signed inner envelope and enforce the same configured ceiling.
@@ -55,6 +55,12 @@ above. Confirmation polling then backs off exponentially
 (`next_poll_delay` in `src/chain/transaction.rs`: 2^attempt seconds, with
 the exponent capped at 10 and the result capped at the configured
 maximum).
+
+## Transaction submission
+
+Transactions are not submitted one RPC call at a time. The indexer's transaction submission module collects signed envelopes into a batch and submits the batch in a single RPC call, so the number of RPC calls scales with the number of batches rather than the number of transactions.
+
+When a batch is submitted, each transaction in it is tracked independently by its hash. If one transaction in a batch fails, the failure is attributed to that transaction only: the other transactions in the batch keep their own status and continue through confirmation tracking. A failed transaction is recorded with its failure status and is not resubmitted as part of a later batch; any operator retry must first query the hash to resolve ambiguous submission outcomes.
 
 ## Transaction status
 

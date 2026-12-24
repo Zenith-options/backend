@@ -1,11 +1,14 @@
 use axum::{
-    extract::rejection::{PathRejection, QueryRejection},
-    http::{header, HeaderValue, StatusCode},
+extract::rejection::{PathRejection, QueryRejection},
+    http::{header, HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Serialize;
 use serde_json::json;
+
+/// Response header used to correlate requests with structured logs.
+pub const REQUEST_ID_HEADER: &str = "x-request-id";
 
 /// Structured error body returned for all error responses.
 #[derive(Debug, Serialize)]
@@ -244,3 +247,10 @@ mod tests {
         assert!(body["error"].get("retry_after_seconds").is_none());
     }
 }
+
+/// Ensure every response carries an `X-Request-Id` header, echoing the
+/// incoming value when present or generating a new one otherwise.
+pub fn attach_request_id(response: &mut Response, request_id: &str) {
+    if let Ok(name) = HeaderName::from_bytes(REQUEST_ID_HEADER.as_bytes()) {
+        if let Ok(value) = HeaderValue::from_str(request_id) {
+            response.headers_mut().insert(name, value);

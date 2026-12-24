@@ -48,6 +48,38 @@ payments. Accordingly, this change does not mark any bounty paid or treat an
 unverified transaction hash as payment. A chain-backed payout executor must
 confirm a transfer before the ledger is transitioned to `paid`.
 
+## Payout formula
+
+The keeper bounty worker computes each payout from the job's base reward and
+the configured multiplier, then clamps the result to the worker's floor and
+cap. All arithmetic is performed in integer stroops; the result is rounded
+down (truncated) to the nearest stroop, never rounded up.
+
+```
+payout = clamp(floor(base_reward * multiplier), MIN_PAYOUT, MAX_PAYOUT)
+```
+
+Constants used by the worker:
+
+- `MIN_PAYOUT`: the minimum payout floor, in stroops. Any computed payout
+  below this value is raised to `MIN_PAYOUT`.
+- `MAX_PAYOUT`: the maximum payout cap, in stroops. Any computed payout above
+  this value is lowered to `MAX_PAYOUT`.
+- `multiplier`: the job-type multiplier supplied by the keeper runner
+  configuration.
+
+### Worked example
+
+Given a job with `base_reward = 1_000_000` stroops and `multiplier = 3`:
+
+```
+base_reward * multiplier = 1_000_000 * 3 = 3_000_000 stroops
+```
+
+If `3_000_000` lies between `MIN_PAYOUT` and `MAX_PAYOUT`, the payout is
+`3_000_000` stroops. If it exceeds `MAX_PAYOUT`, the payout is capped at
+`MAX_PAYOUT`; if it falls below `MIN_PAYOUT`, it is raised to `MIN_PAYOUT`.
+
 ## Scan logging
 
 Each bounty scan emits exactly one info-level summary line when it finishes,
