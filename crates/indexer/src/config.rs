@@ -44,16 +44,47 @@ fn optional_env(key: &str) -> Option<String> {
 
 impl IndexerConfig {
     pub fn from_env() -> Self {
-let backfill_batch_size = optional_env("INDEXER_BACKFILL_BATCH_SIZE")
-            .and_then(|v| v.trim().parse::<usize>().ok())
-            .filter(|v| *v > 0)
-            .unwrap_or_else(|| {
-                warn!(
-                    default = DEFAULT_BACKFILL_BATCH_SIZE,
-                    "INDEXER_BACKFILL_BATCH_SIZE must be positive, using the default"
+let backfill_batch_size = match env::var("INDEXER_BACKFILL_BATCH_SIZE") {
+            Ok(raw) => match raw.parse::<usize>() {
+                Ok(v) if v > 0 => v,
+                Ok(v) => {
+                    eprintln!(
+                        "warn: INDEXER_BACKFILL_BATCH_SIZE={v} is not positive; falling back to default {DEFAULT_BACKFILL_BATCH_SIZE}"
+                    );
+                    DEFAULT_BACKFILL_BATCH_SIZE
+                }
+                Err(err) => {
+                    eprintln!(
+                        "warn: failed to parse INDEXER_BACKFILL_BATCH_SIZE={raw:?}: {err}; falling back to default {DEFAULT_BACKFILL_BATCH_SIZE}"
+                    );
+                    DEFAULT_BACKFILL_BATCH_SIZE
+                }
+            },
+            Err(env::VarError::NotPresent) => DEFAULT_BACKFILL_BATCH_SIZE,
+            Err(err) => {
+                eprintln!(
+                    "warn: failed to read INDEXER_BACKFILL_BATCH_SIZE: {err}; falling back to default {DEFAULT_BACKFILL_BATCH_SIZE}"
                 );
                 DEFAULT_BACKFILL_BATCH_SIZE
-            });
+            }
+        };
+
+        let start_block = match env::var("START_BLOCK") {
+            Ok(raw) => match raw.parse::<u64>() {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!(
+                        "warn: failed to parse START_BLOCK={raw:?}: {err}; falling back to 0"
+                    );
+                    0
+                }
+            },
+            Err(env::VarError::NotPresent) => 0,
+            Err(err) => {
+                eprintln!("warn: failed to read START_BLOCK: {err}; falling back to 0");
+                0
+            }
+        };
 
         // Zero is a valid value here: it turns progress lines off.
         let backfill_progress_blocks = env::var("INDEXER_BACKFILL_PROGRESS_BLOCKS")
@@ -62,11 +93,9 @@ let backfill_batch_size = optional_env("INDEXER_BACKFILL_BATCH_SIZE")
             .unwrap_or(DEFAULT_BACKFILL_PROGRESS_BLOCKS);
 
         Self {
-database_url: required_env("DATABASE_URL"),
-            rpc_url: required_env("RPC_URL"),
-            start_block: optional_env("START_BLOCK")
-                .and_then(|v| v.trim().parse::<u64>().ok())
-                .unwrap_or(0),
+database_url: env::var("DATABASE_URL").expect("DATABASE_URL must be set"),
+            rpc_url: env::var("RPC_URL").expect("RPC_URL must be set"),
+            start_block,
             backfill_batch_size,
             backfill_progress_blocks,
         }
