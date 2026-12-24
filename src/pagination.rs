@@ -102,6 +102,33 @@ where
 
         Ok(Self { payload })
     }
+
+    /// Decode an optional `cursor` query parameter.
+    ///
+    /// An absent, empty, or whitespace-only cursor is treated as absent
+    /// (first page) instead of being passed through to decoding — clients
+    /// commonly send `?cursor=` on the first request. A non-empty cursor
+    /// that is not a valid token (e.g. a non-numeric/garbage value) is a
+    /// client error and returns the standard 400 validation error rather
+    /// than surfacing as a database error. Valid cursors decode exactly
+    /// as with [`Cursor::decode`].
+    pub fn decode_optional(
+        secret: &[u8],
+        filters: &str,
+        raw: Option<&str>,
+    ) -> Result<Option<Self>, ApiError> {
+        match normalize_cursor(raw) {
+            Some(token) => Ok(Some(Self::decode(secret, filters, token)?)),
+            None => Ok(None),
+        }
+    }
+}
+
+/// Normalize a raw `cursor` query parameter: trim surrounding whitespace
+/// and treat an absent, empty, or whitespace-only value as absent
+/// (first page).
+pub fn normalize_cursor(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|cursor| !cursor.is_empty())
 }
 
 /// Clamp a caller-supplied `limit` into `1..=MAX_LIST_LIMIT`.
@@ -226,5 +253,64 @@ mod tests {
     fn rejects_negative_offsets() {
         let err = normalize_offset(Some(-1)).unwrap_err();
         assert_eq!(err.status(), 400);
+    }
+
+    #[test]
+    fn empty_cursor_is_treated_as_absent() {
+        assert_eq!(normalize_cursor(None), None);
+        assert_eq!(normalize_cursor(Some("")), None);
+        assert!(
+            Cursor::<i64>::decode_optional(SECRET, "filters", Some(""))
+                .unwrap()
+                .is_none(),
+            "empty cursor must mean first page, not an error"
+        );
+        assert!(Cursor::<i64>::decode_optional(SECRET, "filters", None)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn whitespace_only_cursor_is_treated_as_absent() {
+        for raw in [" ", "   ", "\t", "\n", " \t\r\n "] {
+            assert_eq!(normalize_cursor(Some(raw)), None, "raw={raw:?}");
+            assert!(
+                Cursor::<i64>::decode_optional(SECRET, "filters", Some(raw))
+                    .unwrap()
+                    .is_none(),
+                "whitespace-only cursor {raw:?} must mean first page"
+            );
+        }
+    }
+
+    #[test]
+    fn non_numeric_cursor_is_a_validation_error() {
+        for raw in ["abc", "xyz", "not-a-cursor", "12x34"] {
+            let err = Cursor::<i64>::decode_optional(SECRET, "filters", Some(raw)).unwrap_err();
+            assert_eq!(
+                err.status(),
+                400,
+                "raw={raw:?} must be a 400, not a DB error"
+            );
+        }
+    }
+
+    #[test]
+    fn valid_cursor_decodes_identically_via_decode_optional() {
+        let token = Cursor::<i64>::encode(SECRET, "filters", 1_700_000_000, 42).unwrap();
+        let direct = Cursor::<i64>::decode(SECRET, "filters", &token).unwrap();
+        let optional = Cursor::<i64>::decode_optional(SECRET, "filters", Some(&token))
+            .unwrap()
+            .expect("valid cursor must decode to Some");
+        assert_eq!(optional.payload(), direct.payload());
+        assert_eq!(optional.payload().sort_key, 1_700_000_000);
+        assert_eq!(optional.payload().id, 42);
+
+        // Surrounding whitespace is trimmed before decoding.
+        let padded = format!("  {token}  ");
+        let trimmed = Cursor::<i64>::decode_optional(SECRET, "filters", Some(&padded))
+            .unwrap()
+            .expect("whitespace-padded valid cursor must decode");
+        assert_eq!(trimmed.payload(), direct.payload());
     }
 }

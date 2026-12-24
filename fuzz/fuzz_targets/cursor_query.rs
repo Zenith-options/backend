@@ -32,6 +32,7 @@ struct ListPositionsQuery {
 struct HistoryQuery {
     limit: Option<i64>,
     offset: Option<i64>,
+    cursor: Option<String>,
 }
 
 const DEFAULT_LIST_LIMIT: i64 = 50;
@@ -108,6 +109,20 @@ fuzz_target!(|data: &[u8]| {
         match validate_offset(q.offset) {
             Ok(offset) => assert!(offset >= 0),
             Err(_) => assert!(q.offset.map(|o| o < 0).unwrap_or(false)),
+        }
+
+        // Cursor normalization: absent/empty/whitespace-only means the
+        // first page; anything else survives trimmed and non-empty, to
+        // be validated (and rejected with a 400 if malformed) by decode.
+        let normalized =
+            zenith_backend::pagination::normalize_cursor(q.cursor.as_deref());
+        match q.cursor.as_deref() {
+            None => assert!(normalized.is_none()),
+            Some(raw) if raw.trim().is_empty() => assert!(
+                normalized.is_none(),
+                "empty/whitespace cursor {raw:?} must normalize to absent"
+            ),
+            Some(raw) => assert_eq!(normalized, Some(raw.trim())),
         }
     }
 });
