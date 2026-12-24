@@ -42,6 +42,39 @@ deficit stays open (warn log, visible in coverage report)
 Withdrawals are refused while any deficit is open: the reserve exists to
 cover those first.
 
+Inflows are internal journal entries, not HTTP calls — see
+[Funding the reserve](#funding-the-reserve-no-http-top-up-endpoint).
+
+## Funding the reserve (no HTTP top-up endpoint)
+
+There is no HTTP endpoint that tops up the reserve. The only insurance
+route registered in `src/lib.rs` is the read-only
+`GET /api/v1/insurance/coverage` below, and `openapi.json` contains no
+insurance path at all, so there is no request/response schema, auth
+requirement, or HTTP error code for a top-up call to document. Do not
+integrate against a `POST` top-up route; it does not exist in this API.
+
+Funds enter the reserve only inside the process, through
+`insurance::contribute(pool, kind, amount, reference, memo)` in
+`src/insurance.rs`:
+
+- `kind` is one of `InflowKind::Contribution`,
+  `InflowKind::LiquidationPenalty`, or `InflowKind::FeeShare`, journaled
+  as `contribution`, `liquidation_penalty`, or `fee_share`.
+- `amount` is a positive `i64` count of stroops (1e-7 of the settlement
+  asset); a non-positive amount is rejected with
+  `ReserveError::InvalidAmount` before anything is journaled. This is an
+  internal error, not an HTTP response.
+- On success it appends the journal entry and returns the new reserve
+  balance. It does not by itself apply the money to open deficits; that
+  is the separate `cover_open_deficits()` step in the flow above.
+
+The one HTTP error this area can return is from the coverage read: if
+building the report fails, `get_coverage` responds `500` with the plain
+text `coverage report unavailable`. For how `500` maps to the
+`INTERNAL_ERROR` code, see the [error catalogue](./error-catalogue.md#codes)
+rather than a duplicated description here.
+
 ## Coverage metric
 
 `GET /api/v1/insurance/coverage` (public) returns:
