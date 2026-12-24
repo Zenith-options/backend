@@ -31,6 +31,15 @@ pub struct BackfillSummary {
 /// node's response limit.
 pub const MAX_BACKFILL_BATCH_SIZE: usize = 1000;
 
+/// Error returned when the RPC node rejects a backfill cursor (for example
+/// after a ledger retention window rolls past it).
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "backfill cursor {cursor} was rejected by the RPC node; reset the checkpoint and restart the backfill"
+)]
+pub struct CursorRejected {
+    pub cursor: u64,
+
 /// Streams blocks in `[from, to]` to the store in bounded batches.
 ///
 /// Returns a summary of the run. On error the caller can resume from the
@@ -61,9 +70,21 @@ pub async fn run_backfill(
         let batch_end = BlockHeight(cursor.0.saturating_add(batch_size as u64 - 1).min(to.0));
 
         // Fetch only this batch's blocks; nothing accumulates across iterations.
-        let blocks = fetch_range(cursor, batch_end, &mut skipped)
-            .await
-            .with_context(|| format!("fetching blocks {}..={}", cursor.0, batch_end.0))?;
+let blocks = match fetch_range(cursor, batch_end).await {
+            Ok(blocks) => blocks,
+            Err(err) => {
+                if let Some(rejected) = err.downcast_ref::<CursorRejected>() {
+                    warn!(
+                        cursor = rejected.cursor,
+                        "backfill cursor rejected by RPC node; reset the checkpoint and restart"
+                    );
+                }
+                return Err(err.context(format!(
+                    "fetching blocks {}..={}",
+                    cursor.0, batch_end.0
+                )));
+            }
+        };
 
         if blocks.is_empty() {
             debug!(from = cursor.0, to = batch_end.0, "empty batch, stopping");
@@ -118,4 +139,34 @@ fn is_parse_error(err: &anyhow::Error) -> bool {
             .downcast_ref::<crate::source::ParseError>()
             .is_some()
     })
+}
+
+/// Fetches a single block from the upstream source.
+async fn fetch_block(height: BlockHeight) -> Result<Block> {
+    match crate::source::fetch_block(height).await {
+        Ok(block) => Ok(block),
+        Err(err) => {
+            if crate::source::is_cursor_rejected(&err) {
+                return Err(CursorRejected { cursor: height.0 }.into());
+            }
+            Err(err).with_context(|| format!("fetching block {}", height.0))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_rejected_message_names_cursor_and_remediation() {
+        let err = CursorRejected { cursor: 42 };
+        let msg = err.to_string();
+        assert!(msg.contains("42"), "message should name the cursor: {msg}");
+        assert!(
+            msg.contains("reset the checkpoint"),
+            "message should tell the operator to reset the checkpoint: {msg}"
+        );
+    }
+}
 }

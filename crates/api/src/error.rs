@@ -5,6 +5,8 @@ use axum::{
 };
 use serde::Serialize;
 use serde_json::json;
+use std::error::Error as StdError;
+use std::fmt;
 
 /// API version header name and value promised by `docs/api-versioning-policy.md`.
 pub const API_VERSION_HEADER: &str = "x-api-version";
@@ -44,10 +46,10 @@ pub enum ApiError {
     Validation(String),
     /// Resource not found.
     NotFound(String),
-    /// Statement period has no settlement activity.
+/// Statement period has no settlement activity.
     StatementEmpty(String),
-    /// Internal server error.
-    Internal(String),
+    /// Internal server error, optionally carrying the underlying cause.
+    Internal(String, Option<Box<dyn StdError + Send + Sync>>),
 }
 
 impl ApiError {
@@ -57,8 +59,8 @@ impl ApiError {
             ApiError::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             ApiError::Validation(_) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
             ApiError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
-            ApiError::StatementEmpty(_) => (StatusCode::NOT_FOUND, "STATEMENT_EMPTY"),
-            ApiError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+ApiError::StatementEmpty(_) => (StatusCode::NOT_FOUND, "STATEMENT_EMPTY"),
+            ApiError::Internal(_, _) => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
         }
     }
 
@@ -69,7 +71,7 @@ impl ApiError {
             | ApiError::Validation(m)
             | ApiError::NotFound(m)
 | ApiError::StatementEmpty(m)
-            | ApiError::Internal(m) => m.clone(),
+            | ApiError::Internal(m, _) => m.clone(),
             ApiError::Validation(fields) => {
                 let names: Vec<&str> = fields.iter().map(|f| f.field.as_str()).collect();
                 format!("Validation failed for fields: {}", names.join(", "))
@@ -87,6 +89,24 @@ impl ApiError {
                 })
                 .collect(),
             _ => Vec::new(),
+        }
+    }
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl StdError for ApiError {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        match self {
+            ApiError::Internal(_, Some(source)) => Some(source.as_ref()),
+            _ => None,
+        }
+    }
+}
         }
     }
 }
@@ -126,7 +146,13 @@ impl From<serde_json::Error> for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(err: anyhow::Error) -> Self {
-        ApiError::Internal(err.to_string())
+        ApiError::Internal(err.to_string(), Some(err.into()))
+    }
+}
+
+impl From<sqlx::Error> for ApiError {
+    fn from(err: sqlx::Error) -> Self {
+        ApiError::Internal("internal error".to_string(), Some(Box::new(err)))
     }
 }
 
@@ -163,4 +189,25 @@ pub fn validate_payoff_request(legs_len: usize, steps: usize) -> Result<(), ApiE
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_error_preserves_source_but_hides_it_from_body() {
+        let db_err = sqlx::Error::RowNotFound;
+        let err = ApiError::from(db_err);
+
+        // Source chain carries the database error.
+        let source = StdError::source(&err).expect("source should be present");
+        assert!(source.to_string().contains("no rows"));
+
+        // Public response body stays generic and unchanged.
+        let (status, code) = err.status_and_code();
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(code, "INTERNAL_ERROR");
+        assert_eq!(err.message(), "internal error");
+    }
 }

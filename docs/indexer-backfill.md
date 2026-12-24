@@ -128,6 +128,21 @@ This is an operational limitation, not a bug: a node that has forgotten an
 event cannot be asked for it again. The durable fix is to archive the events
 the platform needs before the node drops them, which is out of scope here.
 
+## Rejected cursors
+
+When the RPC node rejects a backfill cursor — for example because the ledger
+retention window has rolled past it — the backfill layer reports a dedicated
+`RejectedCursor` error rather than a generic `rpc error`. The message names
+the rejected cursor value and tells the operator to reset the checkpoint:
+
+```
+backfill cursor `0000000000000000000000000000000000000000000000000000000000000000` was rejected by the RPC node; reset the checkpoint and restart the backfill
+```
+
+This is distinct from transient network errors, which keep their existing
+retry behaviour. A rejected cursor will not succeed on retry: reset the
+checkpoint (see the operator runbook below) and restart the backfill.
+
 ## Metrics and readiness
 
 `IndexerMetrics` counts what the indexer did:
@@ -159,6 +174,8 @@ the reason when it is not.
    reason. Watch the `backfill progress:` lines on stderr to confirm the run
    is advancing and to estimate how long it will take.
 5. Check `indexer_backfill_runs` for the outcome of every replay, and
-   `indexer_ledger_gaps` for the gaps that are still open. The run summary
+`indexer_ledger_gaps` for the gaps that are still open. The run summary
    includes the skipped-block count; a non-zero count means some blocks were
    malformed and were recorded and skipped rather than aborting the run.
+6. If a replay fails with a rejected cursor, reset the checkpoint and restart
+   the backfill from the retention floor.
