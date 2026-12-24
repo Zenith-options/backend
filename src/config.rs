@@ -147,10 +147,20 @@ impl Config {
 
         let env: Vec<_> = env.into_iter().collect();
         if let Some((_, value)) = env.iter().find(|(key, _)| key == "DATABASE_URL") {
-            config.database_url = value.clone();
+            config.database_url = require_non_empty("DATABASE_URL", value)?;
         }
         for (key, value) in env {
             if let Some(key) = key.strip_prefix("ZENITH_") {
+                if value.trim().is_empty() {
+                    // An empty optional key is treated as unset, so its
+                    // default (or `None`) stands. The required database URL
+                    // is the exception: naming it with an empty value is a
+                    // load-time error, not a silent fallback.
+                    if key == "DATABASE_URL" {
+                        return Err(empty_value_error("DATABASE_URL"));
+                    }
+                    continue;
+                }
                 config.set(key, &value)?;
             }
         }
@@ -162,6 +172,38 @@ impl Config {
     }
 
     fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
+        if value.trim().is_empty() {
+            return match key {
+                "DATABASE_URL" | "BIND_ADDRESS" => Err(empty_value_error(key)),
+                "SUNSET_DATE" => {
+                    self.sunset_date = None;
+                    Ok(())
+                }
+                "DEPRECATION_TIMESTAMP" => {
+                    self.deprecation_timestamp = None;
+                    Ok(())
+                }
+                // Every other known key has a default, so an empty value
+                // leaves that default in place, exactly as if unset.
+                "NONCE_TTL_SECS"
+                | "SESSION_TTL_SECS"
+                | "MAX_PCT_MOVE_PER_TICK"
+                | "AUTH_RATE_LIMIT_PER_SECOND"
+                | "AUTH_RATE_LIMIT_BURST"
+                | "MUTATION_RATE_LIMIT_PER_SECOND"
+                | "MUTATION_RATE_LIMIT_BURST"
+                | "SEEDED_PRICES"
+                | "SEEDED_VOLS"
+                | "DEPRECATED_ROUTES"
+                | "CHANNEL_ACCOUNTS"
+                | "CHANNEL_LEASE_TTL_SECS"
+                | "CHANNEL_SEQUENCE_RESERVATION_BATCH"
+                | "CHANNEL_MIN_XLM_RESERVE"
+                | "CHANNEL_HEALTH_CHECK_INTERVAL_SECS"
+                | "ORACLE_FETCH_TIMEOUT_SECS" => Ok(()),
+                _ => Err(format!("unknown config key: {key}")),
+            };
+        }
         macro_rules! parse {
             ($field:ident, $type:ty) => {{
                 self.$field = value.parse::<$type>().map_err(|_| {
@@ -170,8 +212,8 @@ impl Config {
             }};
         }
         match key {
-            "BIND_ADDRESS" => self.bind_address = value.into(),
-            "DATABASE_URL" => self.database_url = value.into(),
+            "BIND_ADDRESS" => self.bind_address = value.trim().into(),
+            "DATABASE_URL" => self.database_url = value.trim().into(),
             "NONCE_TTL_SECS" => parse!(nonce_ttl_secs, i64),
             "SESSION_TTL_SECS" => parse!(session_ttl_secs, i64),
             "MAX_PCT_MOVE_PER_TICK" => parse!(max_pct_move_per_tick, f64),
@@ -222,9 +264,118 @@ impl Config {
     }
 
     fn validate(&self) -> Result<(), String> {
+        if self.database_url.trim().is_empty() {
+            return Err(empty_value_error("DATABASE_URL"));
+        }
+        if self.bind_address.trim().is_empty() {
+            return Err(empty_value_error("ZENITH_BIND_ADDRESS"));
+        }
         if self.oracle_fetch_timeout_secs == 0 {
             return Err("oracle_fetch_timeout_secs must be greater than zero".into());
         }
         Ok(())
+    }
+}
+
+/// Load-time error for a required key that is present but empty, naming the
+/// key so the operator does not have to guess from a later pool or bind
+/// failure which value was missing.
+fn empty_value_error(key: &str) -> String {
+    format!("{key} must not be empty: set {key} to a non-empty value or unset it")
+}
+
+/// Returns the trimmed value, or an error naming `key` when it is empty or
+/// whitespace-only.
+fn require_non_empty(key: &str, value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        Err(empty_value_error(key))
+    } else {
+        Ok(trimmed.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(env: Vec<(&str, &str)>) -> Result<Config, String> {
+        Config::load_from(
+            Vec::<String>::new(),
+            env.into_iter()
+                .map(|(k, v)| (k.to_owned(), v.to_owned())),
+        )
+    }
+
+    #[test]
+    fn empty_database_url_is_rejected_at_load_time_naming_the_key() {
+        let err = load(vec![("DATABASE_URL", "")]).unwrap_err();
+        assert!(err.contains("DATABASE_URL"), "error must name the key: {err}");
+    }
+
+    #[test]
+    fn whitespace_only_database_url_is_rejected_naming_the_key() {
+        let err = load(vec![("DATABASE_URL", "   ")]).unwrap_err();
+        assert!(err.contains("DATABASE_URL"), "error must name the key: {err}");
+    }
+
+    #[test]
+    fn empty_zenith_database_url_is_rejected_naming_the_key() {
+        let err = load(vec![("ZENITH_DATABASE_URL", "")]).unwrap_err();
+        assert!(err.contains("DATABASE_URL"), "error must name the key: {err}");
+    }
+
+    #[test]
+    fn empty_optional_keys_are_treated_as_unset() {
+        let config = load(vec![
+            ("ZENITH_NONCE_TTL_SECS", ""),
+            ("ZENITH_SUNSET_DATE", "  "),
+            ("ZENITH_DEPRECATION_TIMESTAMP", ""),
+            ("ZENITH_BIND_ADDRESS", ""),
+        ])
+        .expect("empty optional keys must not fail loading");
+        let defaults = Config::default();
+        assert_eq!(config.nonce_ttl_secs, defaults.nonce_ttl_secs);
+        assert_eq!(config.sunset_date, None);
+        assert_eq!(config.deprecation_timestamp, None);
+        assert_eq!(config.bind_address, defaults.bind_address);
+    }
+
+    #[test]
+    fn valid_database_url_loads_unchanged_apart_from_trimming() {
+        let config = load(vec![("DATABASE_URL", "  postgres://localhost/zenith  ")])
+            .expect("valid config must load");
+        assert_eq!(config.database_url, "postgres://localhost/zenith");
+    }
+
+    #[test]
+    fn empty_required_value_from_any_source_fails_validation() {
+        // Covers the TOML config-file path, which bypasses `set`.
+        let config = Config {
+            database_url: " ".into(),
+            ..Config::default()
+        };
+        let err = config.validate().unwrap_err();
+        assert!(err.contains("DATABASE_URL"), "error must name the key: {err}");
+
+        let config = Config {
+            bind_address: String::new(),
+            ..Config::default()
+        };
+        let err = config.validate().unwrap_err();
+        assert!(
+            err.contains("ZENITH_BIND_ADDRESS"),
+            "error must name the key: {err}"
+        );
+    }
+
+    #[test]
+    fn empty_cli_database_url_is_rejected_naming_the_key() {
+        let err = Config::load_from(
+            vec!["--database-url=".to_owned()],
+            Vec::<(String, String)>::new(),
+        )
+        .unwrap_err();
+        assert!(err.contains("DATABASE_URL"), "error must name the key: {err}");
     }
 }
