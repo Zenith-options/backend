@@ -305,7 +305,15 @@ where
 
 impl From<JsonRejection> for AppError {
     fn from(rejection: JsonRejection) -> Self {
-        AppError::new(rejection.status(), rejection.body_text())
+        // A body that parses as JSON but does not match the request type
+        // (unknown/misspelled field, wrong type, missing field) is a client
+        // error in the request itself: surface it as 400 in the standard
+        // JSON envelope rather than axum's default 422.
+        let status = match rejection {
+            JsonRejection::JsonDataError(_) => StatusCode::BAD_REQUEST,
+            _ => rejection.status(),
+        };
+        AppError::new(status, rejection.body_text())
     }
 }
 

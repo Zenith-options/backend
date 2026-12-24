@@ -111,6 +111,7 @@ pub async fn list_positions(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OpenPositionRequest {
     pub underlying: String,
     pub strike: f64,
@@ -565,6 +566,22 @@ mod tests {
     /// as a plain function rather than through TestApp/the router — the
     /// only way to actually exercise the `continue` branch this test is
     /// aimed at.
+    #[test]
+    fn open_position_request_rejects_unknown_fields() {
+        // A typo such as `strik` must not be silently dropped.
+        let body = r#"{"underlying":"BTC","strike":100.0,"strik":90.0,"expiry_days":30.0,"option_type":"call","position_type":"long","contracts":1.0}"#;
+        let err = serde_json::from_str::<OpenPositionRequest>(body).unwrap_err();
+        assert!(err.to_string().contains("unknown field `strik`"), "{err}");
+    }
+
+    #[test]
+    fn open_position_request_accepts_exact_fields() {
+        let body = r#"{"underlying":"BTC","strike":100.0,"expiry_days":30.0,"option_type":"call","position_type":"long","contracts":1.0}"#;
+        let req: OpenPositionRequest = serde_json::from_str(body).unwrap();
+        assert_eq!(req.strike, 100.0);
+        assert_eq!(req.contracts, 1.0);
+    }
+
     #[tokio::test]
     async fn get_portfolio_greeks_skips_a_position_in_a_delisted_underlying() {
         let db_path =
