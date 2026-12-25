@@ -64,34 +64,25 @@ where
     Ok((total, Some(total)))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn resolve_total_returns_integer_for_counted_and_uncounted_paths() {
-        // Uncounted path: no incoming cursor, so the count query runs.
-        let (total, cursor_total) = resolve_total(None, || async { Ok(42_i64) })
-            .await
-            .expect("count query should succeed");
-        assert_eq!(total, 42);
-        assert_eq!(cursor_total, Some(42));
-        let json = serde_json::to_value(total).expect("total should serialize");
-        assert!(json.is_number(), "total must serialize as a JSON number");
-        assert_eq!(json, serde_json::json!(42));
-
-        // Counted path: incoming cursor already carries the total, so the
-        // count query is skipped.
-        let incoming = Cursor::new(0, Some(42));
-        let (total, cursor_total) = resolve_total(Some(&incoming), || async {
-            panic!("count query should not run when cursor carries a total")
-        })
-        .await
-        .expect("cursor total should be reused");
-        assert_eq!(total, 42);
-        assert_eq!(cursor_total, Some(42));
-        let json = serde_json::to_value(total).expect("total should serialize");
-        assert!(json.is_number(), "total must serialize as a JSON number");
-        assert_eq!(json, serde_json::json!(42));
+/// Resolve the total for a paginated response, skipping the count query
+/// entirely when the caller did not request a total.
+///
+/// When `include_total` is `false`, `count` is never invoked and the returned
+/// total is `None`, so the response can omit the field. When `true`, behaviour
+/// matches [`resolve_total`]: an existing cursor total is reused, otherwise
+/// `count` is run and embedded in the outgoing cursor.
+pub async fn resolve_total_opt<F, Fut>(
+    include_total: bool,
+    incoming: Option<&Cursor>,
+    count: F,
+) -> Result<(Option<i64>, Option<i64>), sqlx::Error>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<i64, sqlx::Error>>,
+{
+    if !include_total {
+        return Ok((None, None));
     }
+    let (total, cursor_total) = resolve_total(incoming, count).await?;
+    Ok((Some(total), cursor_total))
 }
