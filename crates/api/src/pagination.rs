@@ -63,3 +63,26 @@ where
     let total = count().await?;
     Ok((total, Some(total)))
 }
+
+/// Resolve the total for a paginated response, skipping the count query
+/// entirely when the caller did not request a total.
+///
+/// When `include_total` is `false`, `count` is never invoked and the returned
+/// total is `None`, so the response can omit the field. When `true`, behaviour
+/// matches [`resolve_total`]: an existing cursor total is reused, otherwise
+/// `count` is run and embedded in the outgoing cursor.
+pub async fn resolve_total_opt<F, Fut>(
+    include_total: bool,
+    incoming: Option<&Cursor>,
+    count: F,
+) -> Result<(Option<i64>, Option<i64>), sqlx::Error>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<i64, sqlx::Error>>,
+{
+    if !include_total {
+        return Ok((None, None));
+    }
+    let (total, cursor_total) = resolve_total(incoming, count).await?;
+    Ok((Some(total), cursor_total))
+}
